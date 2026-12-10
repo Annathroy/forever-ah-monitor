@@ -1,0 +1,20 @@
+LOCAL PYTHON RUNTIME
+
+Version: Python 3.15.3, Windows x64 embeddable distribution
+Publisher: Python Software Foundation
+Release date: 2026-12-08
+Release page: https://www.python.org/downloads/release/python-3153/
+Source ZIP: https://www.python.org/ftp/python/3.15.3/python-3.15.3-embed-amd64.zip
+SHA-256: 7a81e95e5d28752c0a22b3eb6511738ce22749c78d58785bcd41678477b1be50
+
+The ZIP checksum was matched to the official Python release page before
+extraction. Windows Authenticode verified python.exe as signed by the
+Python Software Foundation.
+
+The runtime stays in this app's runtime folder. Nothing is installed
+globally, and the system PATH is not changed. The runtime's python315._pth
+adds the parent app folder to the import path; automatic site imports remain
+disabled. No third-party Python packages are needed.
+
+Python and bundled-component license notices are in runtime/LICENSE.txt.
+Keep the runtime folder and its license together when copying the app.

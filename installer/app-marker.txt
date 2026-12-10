@@ -1,0 +1,1 @@
+Forever AH Monitor app; installer schema=1

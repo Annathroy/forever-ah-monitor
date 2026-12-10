@@ -1,0 +1,18 @@
+{
+  "app_version": "0.3.0",
+  "python": {
+    "version": "3.15.3",
+    "archive": "python-3.15.3-embed-amd64.zip",
+    "url": "https://www.python.org/ftp/python/3.15.3/python-3.15.3-embed-amd64.zip",
+    "sha256": "7a81e95e5d28752c0a22b3eb6511738ce22749c78d58785bcd41678477b1be50",
+    "stdlib_zip": "python315.zip",
+    "path_file": "python315._pth"
+  },
+  "inno": {
+    "version": "7.1.1",
+    "archive": "innosetup-7.1.1-x64.exe",
+    "url": "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe",
+    "sha256": "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0",
+    "authenticode_publisher": "Pyrsys B.V."
+  }
+}

@@ -1,0 +1,106 @@
+FOREVER AH MONITOR - SETUP GUIDE
+
+WoW Forever / EU / PvP / Alliance
+
+1. INSTALL THE APP AND ADDON
+
+The installer asks for two folders:
+
+  App folder: where Forever AH Monitor and its included Python runtime live.
+  The default is your user's Local AppData\Programs\Forever AH Monitor.
+  Choose a folder your Windows account can write to, such as a Desktop folder.
+
+  WoW folder: select World of Warcraft, its _forever_ folder, or the Forever
+  Interface\AddOns folder. Setup checks for _forever_\Wow.exe and installs only
+  its own ForeverAH addon. Retail and other game editions are not accepted.
+
+The installer remembers the chosen game folder and can create a desktop
+shortcut. It does not include anyone's API credentials or auction history.
+If you reinstall over an existing app, close that app's CMD window first.
+Your existing credentials, auction history, and generated prices are kept.
+
+2. GET FREE BLIZZARD API CREDENTIALS
+
+Open https://develop.battle.net/access/clients and sign in to Battle.net.
+Create a client named, for example, Forever AH Monitor. If a redirect URL is
+required, use http://localhost:8080. This app does not use a browser callback.
+Copy the client ID and client secret for the next step. Keep the secret private.
+
+3. RUN THE LOCAL CREDENTIAL SETUP
+
+From the Start menu, open Forever AH Monitor > Set up API credentials,
+or double-click setup.cmd in your chosen app folder.
+
+Paste the client ID and client secret into the two prompts. Input is hidden,
+so characters may not appear while you type. Press Enter after each value.
+Setup verifies access before saving encrypted credentials for your Windows
+account. Run this as your normal user. Do not send the secret to anyone.
+
+If credentials are already configured in this same app folder, skip this step.
+
+4. START MONITORING
+
+Use the Forever AH Monitor desktop/Start menu shortcut, or start.cmd.
+Leave its CMD window open. It fetches immediately and waits 60 seconds between
+checks, unless Blizzard requests a longer retry delay. Press Ctrl+C to stop.
+
+Every check has a timestamp in CMD. Only changed auction data updates the
+saved snapshots, change log, and addon export. Windows alerts ask you to
+/reload after a changed export succeeds. Windows Do Not Disturb, notification
+settings, or full-screen mode can hide an alert; CMD also reports the export.
+
+5. ENABLE THE ADDON IN WOW
+
+Restart WoW once after the first addon installation, then enable Forever AH
+in the AddOns list. Keep Auctionator enabled if you use it; its rows stay.
+
+Hover an item: the yellow Auction API row shows the snapshot's lowest buyout
+per individual item. Open a profession and select a recipe for the material
+cost, output value, and estimated profit panel. Profit is before AH fees.
+
+After the app exports newer data, type /reload in game to load it.
+The Windows alert follows actual exports. The hourly in-game reminder is
+time-based: the running addon cannot read a rewritten price file by itself.
+
+Useful commands:
+  /fah                    Loaded price count, source age, and market.
+  /fah reload             Reload outside combat.
+  /fah notify on|off       Enable/disable the hourly in-game reminder.
+  /fah crafting on|off     Show/hide the crafting panel for this session.
+
+MOVING WOW, UPDATING, AND REMOVING
+
+Run the installer again to choose a different app or WoW location. Choosing a
+different app folder makes a fresh installation; credentials/history are not
+automatically migrated. Stop the old copy before using the new one.
+
+install-addon.cmd reinstalls the addon to the remembered game location.
+To select another location from CMD, pass its _forever_\Interface\AddOns path
+as a quoted argument, or run the installer again.
+
+Windows Settings > Apps can uninstall the packaged app files and shortcuts.
+It keeps generated credentials/settings/history and the ForeverAH addon so
+your data is not deleted. Remove those remaining folders yourself if desired.
+Never delete the whole WoW Interface\AddOns directory to remove this addon.
+
+TROUBLESHOOTING
+
+  No prices: finish setup.cmd, start.cmd, wait for an ADDON export message,
+  then /reload. A freshly installed addon has no data until the first fetch.
+
+  Wrong WoW path: choose the folder containing the Forever client, not Retail.
+  A valid Forever client contains _forever_\Wow.exe.
+
+  Cannot write folder: choose a writable app location. For WoW, your account
+  needs write access to its own Interface\AddOns\ForeverAH folder. Setup does
+  not change permissions across your game installation.
+
+  API/network error: check the CMD message. Previous prices are preserved and
+  the app retries. Authentication errors may require running setup.cmd again.
+
+  Stale or missing price: Blizzard publishes snapshots, not live sales.
+  Missing buyout data does not mean an item is worth zero. Prices are fixed to
+  EU PvP Alliance and must not be used as another market's prices.
+
+README.txt contains app/reference details. ADDON-README.txt explains price
+calculations, variant minima, crafting limitations, and addon commands.

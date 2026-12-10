@@ -1,0 +1,112 @@
+# Forever AH Monitor
+
+[![Checks](https://github.com/Annathroy/forever-ah-monitor/actions/workflows/checks.yml/badge.svg)](https://github.com/Annathroy/forever-ah-monitor/actions/workflows/checks.yml)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+A Windows CMD app and WoW addon that put Blizzard's auction snapshot prices into item tooltips and crafting estimates.
+
+**Current market: WoW Forever · EU · PvP · Alliance.** This is a fixed market, not a universal Retail/Classic or realm-selection tool.
+
+## Install
+
+**[Download the latest installer](https://github.com/Annathroy/forever-ah-monitor/releases/latest).** Choose the `.exe` under Assets, not GitHub's automatic source-code ZIP.
+
+1. Run the installer and choose the app folder and your WoW folder. It accepts `World of Warcraft`, `_forever_`, `Interface`, or `AddOns` and checks the Forever client path.
+2. Open the setup README when prompted at the end.
+3. Create your own client at the [Battle.net Developer Portal](https://develop.battle.net/access/clients), then run `setup.cmd` to enter your Client ID and Secret locally.
+4. Run `start.cmd` or the installed shortcut. Keep its CMD window open.
+5. Restart WoW once after the first addon install, enable **Forever AH**, and keep Auctionator enabled if you use it.
+6. When the Windows notification says new prices are ready, type `/reload` in game.
+
+The installer includes Python. Friends use their own API credentials; no credentials, personal settings, or auction history are shipped. Release installers are not code-signed.
+
+See the [complete setup guide](app/SETUP-README.txt), [app reference](app/README.txt), and [addon reference](app/ADDON-README.txt).
+
+## Features
+
+- Fetches both listings and commodities immediately, then waits **60 seconds** between checks. Longer server `Retry-After` delays are respected.
+- Shows timestamped checks and changes in CMD. Unchanged checks leave the saved log, snapshots, and addon export untouched.
+- Counts changes to listings, prices, quantities, time remaining, and other auction fields. Record order and transport metadata do not count.
+- Sends a Windows notification after a changed addon export succeeds. Windows notification settings can suppress display.
+- Preserves Auctionator's Vendor/Auction rows and adds **Auction API** with native coin icons.
+- Adds reagent/result tooltip prices and a draggable crafting cost, output value, and profit panel. Profit is **before AH fees**, using minimum output yield.
+- Provides an hourly in-game reload reminder, deferred during combat. This reminder is time-based; it cannot detect external file changes while WoW's UI is running.
+
+## Price meaning and limits
+
+Prices are the lowest positive buyout per individual item in Blizzard's published snapshot, **not completed-sale prices or live AH prices**. Checking every minute does not make Blizzard publish new data every minute.
+
+Missing prices are unavailable, never free ingredients. Variant prices are marked `from`; they are minima across variants of a base item. Crafting estimates include selected optional materials and value materials you already own at their API asking price. Salvage/recraft estimates are unavailable. No game memory access, input automation, or automatic reload is used.
+
+## In-game commands
+
+| Command | Action |
+| --- | --- |
+| `/fah` | Show loaded prices, source age, and market |
+| `/fah reload` | Reload outside combat |
+| `/fah notify on\|off\|status` | Control the hourly in-game reminder |
+| `/fah crafting on\|off` | Show/hide the crafting panel for this session |
+
+## Project layout
+
+```text
+app/                    Python monitor, CMD launchers, end-user guides
+  addon/ForeverAH/       Lua addon and empty price-data template
+installer/              Inno Setup wizard source
+scripts/                Verified runtime staging and installer build
+tests/                  Offline Python and Lua behavior tests
+.github/workflows/      Automated checks, installer artifacts, tagged releases
+```
+
+## Develop and test
+
+Use Python 3.11+ and Node.js 24+ with npm. The Python app has no third-party runtime dependencies. Its saved credentials and desktop notifications require Windows.
+
+```sh
+python -m unittest discover -s tests -p "test_*.py" -v
+python -m unittest discover -s scripts -p "test_*.py" -v
+npm ci
+npm test
+```
+
+Tests use synthetic data and mocked credentials. They do not call Blizzard, send desktop alerts, or touch a real WoW installation. Offline Lua tests cannot replace an in-game visual check.
+
+To run directly from source on Windows:
+
+```powershell
+python app/app.py --setup
+python app/app.py --install-addon "C:\Games\World of Warcraft\_forever_\Interface\AddOns"
+python app/app.py
+```
+
+The CMD launchers expect the bundled runtime; use the installer or build its payload first.
+
+## Build the installer
+
+From a Windows checkout with Python available:
+
+```powershell
+.\scripts\build-installer.ps1 -BootstrapCompiler
+```
+
+Or use an existing Inno Setup compiler:
+
+```powershell
+.\scripts\build-installer.ps1 -ISCC "C:\Program Files\Inno Setup 7\ISCC.exe"
+```
+
+The build downloads the pinned Python embeddable distribution, verifies its SHA-256, and stages only an explicit allowlist. Compiler bootstrap verifies the pinned download and its publisher signature. Generated runtime files stay in `.build/`; the installer and checksum appear in `dist/`.
+
+Read [architecture and data handling](docs/ARCHITECTURE.md) and [contribution guidance](CONTRIBUTING.md) before changing exports or packaging.
+
+## Releases and contributions
+
+Pull requests run offline tests and build an installer artifact on Windows. The same workflow on `main` provides a downloadable build artifact. Maintainers can publish a version tag such as `v0.3.0` to build a GitHub Release with the installer and checksum. Release versions must match the installer source.
+
+Use [Issues](https://github.com/Annathroy/forever-ah-monitor/issues) for bugs and feature requests. Include the app/addon version and relevant error text; do not attach `config.json` or secrets.
+
+## License and credits
+
+Project code is [MIT licensed](LICENSE). Bundled Python and its components retain their own licenses; the installer includes `runtime/LICENSE.txt`. Fengari is a development-only Lua test dependency. See [third-party notices](THIRD-PARTY-NOTICES.txt).
+
+This is an independent community project, not affiliated with or endorsed by Blizzard Entertainment. Auctionator remains a separate addon.

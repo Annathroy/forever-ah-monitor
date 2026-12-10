@@ -1,0 +1,30 @@
+# User secrets, machine-specific paths, and downloaded auction data
+config.json
+addon.json
+.env
+.env.*
+!*.example
+data/
+*.log
+*.lock.tmp
+
+# Build/runtime dependencies and release artifacts
+.build/
+dist/
+node_modules/
+app/runtime/
+*.exe
+*.dll
+*.pyd
+*.zip
+*.tgz
+
+# Generated caches and editor files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini

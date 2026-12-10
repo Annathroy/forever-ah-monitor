@@ -1,0 +1,35 @@
+name: Bug report
+description: Report a monitor, addon, or installer problem.
+body:
+  - type: markdown
+    attributes:
+      value: Do not include API secrets, config.json, or private logs. Remove credentials from any pasted text.
+  - type: input
+    id: version
+    attributes:
+      label: App/addon version
+      placeholder: 0.3.0 / addon 0.2.0
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected part
+      options:
+        - CMD monitor
+        - Tooltip or crafting addon
+        - Installer
+        - Build or tests
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened and what did you expect?
+      description: Include steps to reproduce and relevant error text with secrets removed.
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: Windows version and WoW Forever client build

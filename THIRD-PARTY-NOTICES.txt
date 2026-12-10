@@ -1,0 +1,22 @@
+Forever AH Monitor project code is provided under the MIT license in LICENSE.
+
+Python 3.15.3 (Windows x64 embeddable distribution)
+  Publisher: Python Software Foundation
+  https://www.python.org/downloads/release/python-3153/
+  Downloaded during installer builds, not committed to this source repository.
+  The complete Python and bundled-component notices are included in each
+  packaged runtime/LICENSE.txt. See app/RUNTIME.txt for the pinned source/hash.
+
+Fengari 0.1.5 and npm transitive dependencies
+  https://github.com/fengari-lua/fengari
+  Development-only Lua test runner; not included in the installed application.
+  See package-lock.json and each installed package's license for exact notices.
+
+Inno Setup 7.1.1
+  https://jrsoftware.org/inno-setup
+  Used to build the Windows installer. Compiler files are not committed here.
+  Review Inno Setup's own license and commercial-use terms when building.
+
+GitHub Actions dependencies are pinned in .github/workflows and retain their
+respective licenses. Blizzard/WoW and Auctionator are separate products;
+this project does not redistribute their application/addon code.
