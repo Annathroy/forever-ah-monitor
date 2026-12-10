@@ -41,7 +41,9 @@ class IntegrationTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name)
+        # Windows runners may expose TEMP through an 8.3 alias (RUNNER~1).
+        # Compare canonical paths, just as the real installer persists them.
+        self.root = Path(self.temporary.name).resolve()
         self.app_dir = self.root / "app with spaces"
         self.data_dir = self.app_dir / "data"
         self.data_dir.mkdir(parents=True)
