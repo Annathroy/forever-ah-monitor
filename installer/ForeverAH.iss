@@ -50,6 +50,7 @@ Filename: "{app}\SETUP-README.txt"; Description: "Open the README: API setup and
 var
   WoWPage: TInputDirWizardPage;
   AddonsPath: String;
+  AddonConnected: Boolean;
 
 function WinGetTempFileName(PathName, Prefix: String; Unique: Cardinal; Buffer: String): Cardinal;
   external 'GetTempFileNameW@kernel32.dll stdcall';
@@ -246,10 +247,23 @@ begin
   if ExitCode <> 0 then
     RaiseException('Addon setup failed (exit ' + IntToStr(ExitCode) +
       '). Check the selected game folder and its permissions. Installation did not finish.');
+  AddonConnected := True;
+end;
+
+function GetCustomSetupExitCode: Integer;
+begin
+  { An AfterInstall script exception can otherwise leave Setup returning zero. }
+  if AddonConnected then Result := 0 else Result := 1;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
+  if (CurPageID = wpFinished) and not AddonConnected then
+  begin
+    WizardForm.FinishedLabel.Caption := 'App files were copied, but addon setup did not finish.' + #13#10#13#10 +
+      'Check the reported error, then rerun the installer with the correct writable WoW folder.';
+    Exit;
+  end;
   if CurPageID = wpFinished then
     WizardForm.FinishedLabel.Caption := 'The app and ForeverAH addon are installed.' + #13#10#13#10 +
       'Next: open setup.cmd in the app folder to configure your Blizzard API credentials, then start.cmd to begin monitoring.' + #13#10#13#10 +

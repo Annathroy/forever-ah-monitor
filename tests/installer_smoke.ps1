@@ -101,7 +101,11 @@ $oldVersionSource = 'APP_VERSION = "0.0.1" # rollback fixture'
 $oldTooltip = '-- synthetic previous addon code'
 [IO.File]::WriteAllText((Join-Path $addon 'Tooltip.lua'), $oldTooltip)
 & $powershell -NoProfile -ExecutionPolicy Bypass -File $helper -RequestPath $requestPath
-if ($LASTEXITCODE -ne 1) { throw 'Expected helper failure for invalid addon snapshot.' }
+if ($LASTEXITCODE -ne 1) {
+    Get-Content -LiteralPath (Join-Path $app 'updates\result.json')
+    Get-Content -LiteralPath (Join-Path $fixture 'install.log') -Tail 40
+    throw 'Expected helper failure for invalid addon snapshot.'
+}
 $failedResult = Get-Content -LiteralPath (Join-Path $app 'updates\result.json') -Raw | ConvertFrom-Json
 if ($failedResult.status -ne 'failed') { throw 'Failed installation was not reported.' }
 if ([IO.File]::ReadAllText((Join-Path $app 'version.py')) -ne $oldVersionSource -or

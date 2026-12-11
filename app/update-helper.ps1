@@ -133,6 +133,11 @@ try {
     if ($process.ExitCode -ne 0) { throw "Installer failed with exit code $($process.ExitCode)." }
     $version = & $python -X utf8 (Join-Path $app 'app.py') --version
     if ($LASTEXITCODE -ne 0 -or $version -ne $request.version) { throw 'Installed app version verification failed.' }
+    foreach ($name in @('ForeverAH.toc', 'Tooltip.lua')) {
+        if ((Get-Sha256 (Join-Path $app ('addon\ForeverAH\' + $name))) -ne (Get-Sha256 (Join-Path $addon $name))) {
+            throw 'Installed addon code verification failed.'
+        }
+    }
     $result.status = 'success'
 } catch {
     $result.error = $_.Exception.Message
