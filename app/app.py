@@ -25,6 +25,9 @@ import urllib.parse
 import urllib.request
 
 from price_export import PriceExportError, write_price_export
+from version import APP_VERSION
+from updater import UpdateError, UpdateManager
+from update_handoff import UPDATE_EXIT, handoff, installed_app, report_result
 
 APP_DIR = Path(__file__).resolve().parent
 TARGET = {"game": "forever", "region": "eu", "ruleset": 1, "house": 110}
@@ -38,7 +41,7 @@ FEED_PATHS = {
 POLL_INTERVAL = 60
 DEFAULT_ADDONS_ROOT = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "World of Warcraft" / "_forever_" / "Interface" / "AddOns"
 MAX_RESPONSE_BYTES = 128 * 1024 * 1024
-USER_AGENT = "ForeverAHMonitor/1.0 (local Windows app)"
+USER_AGENT = f"ForeverAHMonitor/{APP_VERSION} (local Windows app)"
 
 
 class MonitorError(Exception):
@@ -588,10 +591,42 @@ def main(argv=None):
     mode.add_argument("--status", action="store_true", help="show last recorded result without making an API call")
     mode.add_argument("--install-addon", type=Path, nargs="?", const=True, metavar="ADDONS_FOLDER", help="install/update Forever AH; omit folder to reuse the saved WoW location")
     mode.add_argument("--export-addon", action="store_true", help="export the saved snapshot to the installed addon without an API call")
+    mode.add_argument("--check-update", action="store_true", help="check GitHub for a new stable version without installing")
+    mode.add_argument("--update", action="store_true", help="install a newer GitHub release now (stop the running monitor first)")
+    mode.add_argument("--auto-update", choices=("on", "off", "status"), help="enable, disable, or show automatic software updates")
+    parser.add_argument("--version", action="version", version=APP_VERSION)
     parser.add_argument("--data-dir", type=Path, default=APP_DIR / "data", help="snapshot/log directory (default: app's data folder)")
     args = parser.parse_args(argv)
     notifier = None
+    updates = None
     try:
+        if args.auto_update or args.check_update or args.update:
+            logger = make_logger(args.data_dir)
+            updates = UpdateManager(APP_DIR, APP_VERSION, logger)
+            if args.auto_update:
+                if args.auto_update != "status":
+                    with InstanceLock(APP_DIR):
+                        updates.set_enabled(args.auto_update == "on")
+                print("Automatic software updates: " + ("ON" if updates.enabled else "OFF"))
+                return 0
+            if args.check_update:
+                release = updates.check_now(prepare=False)
+                if updates.last_error:
+                    return 1
+                print(f"Version {release.version} is available: {release.release_url}" if release else f"Version {APP_VERSION} is up to date.")
+                return 0
+            if not installed_app(APP_DIR):
+                raise UpdateError("Run the latest Windows installer once to enable app/addon updates.")
+            with InstanceLock(APP_DIR), InstanceLock(args.data_dir):
+                release = updates.check_now()
+                if updates.last_error:
+                    return 1
+                if release:
+                    handoff(APP_DIR, release, load_addon_destination(), args.data_dir)
+                    logger.info("UPDATE | Installing %s; the monitor will restart automatically.", release.version)
+                    return UPDATE_EXIT
+                print(f"Version {APP_VERSION} is up to date.")
+                return 0
         if args.setup:
             setup_credentials(APP_DIR / "config.json")
             return 0
@@ -621,11 +656,16 @@ def main(argv=None):
             print(f"Exported {exported['items']:,} item prices. Use /reload in WoW to load them.")
             return 0
         client_id, secret = load_credentials(APP_DIR / "config.json")
-        with InstanceLock(args.data_dir):
+        with InstanceLock(APP_DIR), InstanceLock(args.data_dir):
             logger = make_logger(args.data_dir)
             logger.info("START | checks every 60 seconds | timestamps use Windows local time with UTC offset | Ctrl+C stops")
             from windows_alert import PriceNotifier
             notifier = PriceNotifier()
+            if not args.once and installed_app(APP_DIR):
+                updates = UpdateManager(APP_DIR, APP_VERSION, logger)
+                report_result(APP_DIR, logger, notifier)
+                logger.info("UPDATE | Automatic software updates %s (GitHub check every 6 hours when due).", "ON" if updates.enabled else "OFF")
+                updates.poll()
             monitor = Monitor(ApiClient(client_id, secret), args.data_dir, logger, load_addon_destination(), notifier)
             if monitor.previous:
                 logger.info("Loaded previous successful snapshot from %s", display_time(monitor.previous["checked_at"]))
@@ -637,15 +677,27 @@ def main(argv=None):
                 # Short sleeps keep Ctrl+C responsive, including on Windows.
                 deadline = time.monotonic() + result["interval_seconds"]
                 while time.monotonic() < deadline:
+                    if updates is not None:
+                        ready = updates.poll()
+                        if ready is not None:
+                            try:
+                                handoff(APP_DIR, ready, load_addon_destination(), args.data_dir)
+                            except (UpdateError, MonitorError, OSError):
+                                logger.warning("UPDATE | Could not hand off installation. Monitoring continues; run update.cmd to retry.")
+                            else:
+                                logger.info("UPDATE | Installing %s; the monitor will restart automatically.", ready.version)
+                                return UPDATE_EXIT
                     time.sleep(min(1.0, max(0, deadline - time.monotonic())))
     except KeyboardInterrupt:
         print("\nStopped. Saved snapshots are kept for the next start.")
         return 0
-    except (MonitorError, PriceExportError, OSError, EOFError) as error:
-        message = str(error) if isinstance(error, (MonitorError, PriceExportError)) else "Could not access local files or interactive input. Check folder permissions and run from CMD."
+    except (MonitorError, PriceExportError, UpdateError, OSError, EOFError) as error:
+        message = str(error) if isinstance(error, (MonitorError, PriceExportError, UpdateError)) else "Could not access local files or interactive input. Check folder permissions and run from CMD."
         print("ERROR | " + message, file=sys.stderr)
         return 1
     finally:
+        if updates is not None:
+            updates.close()
         if notifier is not None:
             notifier.close()
 

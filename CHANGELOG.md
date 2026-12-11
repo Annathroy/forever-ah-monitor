@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 — 2026-12-11
+
+- Automatic stable GitHub release checks every six hours while the monitor runs.
+- Verified installer downloads, safe shutdown, app/addon installation into saved folders, and automatic restart.
+- Preserved credentials, auction history, price data, and custom data directories.
+- Backups of app/runtime and owned addon code for failed-install recovery; 24-hour failed-version cooldown.
+- Manual update/check commands, persistent opt-out, version command, and Windows update/reload notice.
+- Offline updater tests and Windows installer smoke coverage for successful updates and failed-update recovery.
+- Existing 0.3.0 users need one final manual installation to acquire the updater.
+
 ## 0.3.0 — 2026-12-10
 
 - First public source and installer release.

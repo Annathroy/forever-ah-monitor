@@ -20,6 +20,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 APP_FILES = (
     "app.py", "price_export.py", "windows_alert.py", "start.cmd", "setup.cmd",
+    "updater.py", "update_handoff.py", "update-helper.ps1", "version.py", "update.cmd",
     "install-addon.cmd", "README.txt", "ADDON-README.txt", "SETUP-README.txt", "RUNTIME.txt",
 )
 ADDON_FILES = ("addon/ForeverAH/ForeverAH.toc", "addon/ForeverAH/Tooltip.lua")

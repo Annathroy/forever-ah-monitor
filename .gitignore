@@ -5,6 +5,8 @@ addon.json
 .env.*
 !*.example
 data/
+updates/
+monitor.lock
 *.log
 *.lock.tmp
 

@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.3.0"
+  #define AppVersion "0.4.0"
 #endif
 
 [Setup]
@@ -231,12 +231,15 @@ end;
 procedure ConnectAddon;
 var
   ExitCode: Integer;
-  Parameters: String;
+  Parameters, MonitorDataDir: String;
 begin
   if not ForceDirectories(AddonsPath) then
     RaiseException('Could not create the selected Forever AddOns folder. Check write permissions.');
   Parameters := '-X utf8 "' + ExpandConstant('{app}\app.py') +
     '" --install-addon "' + AddonsPath + '"';
+  MonitorDataDir := ExpandConstant('{param:MONITORDATADIR|}');
+  if MonitorDataDir <> '' then
+    Parameters := Parameters + ' --data-dir "' + CleanPath(MonitorDataDir) + '"';
   if not Exec(ExpandConstant('{app}\runtime\python.exe'), Parameters,
     ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ExitCode) then
     RaiseException('Could not run addon setup. Installation did not finish.');

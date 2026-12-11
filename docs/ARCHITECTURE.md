@@ -48,3 +48,37 @@ An existing addon must carry the companion's ownership marker. Existing generate
 - [TSM's documented reload workflow](https://support.tradeskillmaster.com/en_US/addon/why-does-my-addon-keep-telling-me-no-recent-auctiondb-scan-data-found)
 
 The Forever endpoints are based on community observations and live verification, not a published Blizzard compatibility guarantee.
+
+## Software update lifecycle
+
+`app/updater.py` uses the public latest stable release endpoint for the fixed
+`Annathroy/forever-ah-monitor` repository. Strict numeric versions prevent
+downgrades. Exact asset URLs/names, bounded sizes, HTTPS redirect hosts, SHA-256
+sidecars, and optional GitHub asset digests are validated before staging in
+`updates/<version>/`. No Blizzard credentials are used or sent to GitHub.
+
+Background checks are separate from auction fetching. Settings and deadlines
+persist in `updates/state.json`; server backoff and failed-install cooldowns
+prevent retry loops. A check-only command does not download the installer.
+
+Only marked Windows installations auto-apply. `update_handoff.py` copies the
+helper outside the app, sends a JSON request, and waits for a validation
+handshake. After finishing a complete auction check, the monitor exits with
+code 42 so its launcher closes without pausing. The helper waits for process
+exit and acquires the app-wide lock before replacing runtime or app files.
+The app also retains its data-directory lock. Other monitors are not killed.
+
+`update-helper.ps1` verifies the checksum again, backs up app/runtime and owned
+addon code, and invokes the installer with saved app/WoW/custom-data paths.
+The installer never packages credentials or generated data. The helper checks
+the installed version and restarts the bundled Python console. On failure it
+restores code backups and records `updates/result.json`; uninstall registry
+metadata is managed by Inno and is not part of this code backup. If an installer
+is still running after ten minutes, the helper records the timeout and leaves
+it alone rather than restoring files underneath it or starting a second app.
+
+The checksum protects integrity, not a compromised project maintainer account.
+Release publishing is the trust boundary; only tested stable releases should
+be made latest. Temporary code backups contain no API credentials or auction
+history. Old cache/backup folders may be removed manually after a successful
+update while the monitor is stopped.

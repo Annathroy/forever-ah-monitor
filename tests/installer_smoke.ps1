@@ -40,6 +40,55 @@ foreach ($file in $preserve.Keys) {
 }
 & (Join-Path $app 'runtime\python.exe') -X utf8 (Join-Path $app 'app.py') --help
 if ($LASTEXITCODE -ne 0) { throw 'Installed runtime failed.' }
+
+# Exercise the exact external helper used by a running monitor, including its
+# installer checksum, custom data directory, app lock, and restart-free result.
+$version = (Get-Content -LiteralPath (Join-Path $repo 'installer\build-config.json') -Raw | ConvertFrom-Json).app_version
+$cache = Join-Path $app ('updates\' + $version)
+New-Item -ItemType Directory -Path $cache -Force | Out-Null
+$stagedInstaller = Join-Path $cache $installers[0].Name
+Copy-Item -LiteralPath $installers[0].FullName -Destination $stagedInstaller
+$helper = Join-Path $fixture 'update-helper.ps1'
+Copy-Item -LiteralPath (Join-Path $app 'update-helper.ps1') -Destination $helper
+$requestPath = Join-Path $fixture 'request.json'
+$customData = Join-Path $fixture 'Custom data Č'
+New-Item -ItemType Directory -Path $customData | Out-Null
+# An invalid default snapshot proves that the helper forwards the custom path.
+$defaultSnapshot = Join-Path $app 'data\latest.json'
+[IO.File]::WriteAllText($defaultSnapshot, 'Default data must not be used by this custom-data update.')
+$request = @{schema=1; app_dir=$app; installer_path=$stagedInstaller;
+    expected_sha256=(Get-FileHash -LiteralPath $stagedInstaller -Algorithm SHA256).Hash;
+    addons_root=(Split-Path -Parent $addon); parent_pid=2147483647;
+    version=$version; restart=$false; data_dir=$customData}
+[IO.File]::WriteAllText($requestPath, ($request | ConvertTo-Json))
+$powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+& $powershell -NoProfile -ExecutionPolicy Bypass -File $helper -RequestPath $requestPath
+if ($LASTEXITCODE -ne 0) {
+    Get-Content -LiteralPath (Join-Path $app 'updates\result.json')
+    throw 'Automatic update helper failed.'
+}
+$result = Get-Content -LiteralPath (Join-Path $app 'updates\result.json') -Raw | ConvertFrom-Json
+if ($result.status -ne 'success' -or $result.restart_started) { throw 'Wrong helper result.' }
+foreach ($file in $preserve.Keys) {
+    if ((Get-FileHash -LiteralPath $file).Hash -ne $preserve[$file]) { throw 'Automatic update changed user data.' }
+}
+
+# Force addon setup to fail after copying app code. The helper must restore
+# previous app/addon files and leave user data alone, reporting a failed update.
+$oldVersionSource = 'APP_VERSION = "0.0.1" # rollback fixture'
+[IO.File]::WriteAllText((Join-Path $app 'version.py'), $oldVersionSource)
+[IO.File]::WriteAllText((Join-Path $customData 'latest.json'), 'Invalid synthetic snapshot forces addon setup failure.')
+$oldTooltip = '-- synthetic previous addon code'
+[IO.File]::WriteAllText((Join-Path $addon 'Tooltip.lua'), $oldTooltip)
+& $powershell -NoProfile -ExecutionPolicy Bypass -File $helper -RequestPath $requestPath
+if ($LASTEXITCODE -ne 1) { throw 'Expected helper failure for invalid addon snapshot.' }
+$failedResult = Get-Content -LiteralPath (Join-Path $app 'updates\result.json') -Raw | ConvertFrom-Json
+if ($failedResult.status -ne 'failed') { throw 'Failed installation was not reported.' }
+if ([IO.File]::ReadAllText((Join-Path $app 'version.py')) -ne $oldVersionSource -or
+    [IO.File]::ReadAllText((Join-Path $addon 'Tooltip.lua')) -ne $oldTooltip) { throw 'App/addon rollback failed.' }
+foreach ($file in $preserve.Keys) {
+    if ((Get-FileHash -LiteralPath $file).Hash -ne $preserve[$file]) { throw 'Failed update changed preserved data.' }
+}
 $uninstaller = (Resolve-Path -LiteralPath (Join-Path $app 'unins000.exe')).Path
 if (-not $uninstaller.StartsWith($fixture + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Uninstall path escaped fixture.' }
 $uninstall = Start-Process -FilePath $uninstaller -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -WindowStyle Hidden -Wait -PassThru
@@ -48,4 +97,4 @@ if (Test-Path -LiteralPath (Join-Path $app 'app.py')) { throw 'Uninstall left pa
 foreach ($file in $preserve.Keys) {
     if ((Get-FileHash -LiteralPath $file).Hash -ne $preserve[$file]) { throw 'Uninstall changed preserved data.' }
 }
-Write-Output 'Installer smoke passed: custom Unicode paths, upgrade preservation, bundled runtime, and uninstall preservation.'
+Write-Output 'Installer smoke passed: Unicode paths, automatic update, custom data, failed-update recovery, and uninstall preservation.'

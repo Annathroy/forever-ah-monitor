@@ -85,6 +85,25 @@ Never delete the whole WoW Interface\AddOns directory to remove this addon.
 
 TROUBLESHOOTING
 
+  Software updates (0.4.0+): the running app checks stable GitHub releases every
+  six hours when due, downloads and verifies a newer installer, updates both
+  app and addon in the saved folders, then restarts itself. Use /reload in WoW
+  after the update notice. A future release adding addon files may require a
+  full WoW restart. No extra API key or GitHub account is needed.
+
+  Upgrading from 0.3.0: install 0.4.0 once into the SAME app and WoW folders.
+  Keep your existing API setup. Later releases update automatically.
+
+  To update manually, stop the monitor and open update.cmd. To check only,
+  run start.cmd --check-update from CMD. To disable automatic updates, stop
+  the monitor and run start.cmd --auto-update off; use on to re-enable.
+
+  Failed software update: the helper restores backed-up app/runtime and owned
+  addon code, then tries to restart. Open start.cmd if it did not reopen.
+  Check updates/result.json and the temporary ForeverAH-Update folder's
+  install.log. Automatic retries wait 24 hours for the same failed version;
+  update.cmd retries immediately. Rerunning the latest installer also works.
+
   No prices: finish setup.cmd, start.cmd, wait for an ADDON export message,
   then /reload. A freshly installed addon has no data until the first fetch.
 

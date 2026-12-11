@@ -10,6 +10,7 @@ import ctypes
 from ctypes import wintypes
 import os
 import queue
+import re
 import threading
 import time
 
@@ -46,6 +47,8 @@ class _NOTIFYICONDATAW(ctypes.Structure):
 
 
 def _message(items):
+    if isinstance(items, str):
+        return f"Forever AH app and addon updated to {items}. Type /reload in WoW to load the updated addon."
     return (f"New Auction API prices are ready ({items:,} items). "
             "Type /reload in WoW to load them.")
 
@@ -64,6 +67,14 @@ class PriceNotifier:
         """Return whether an alert was queued; notification display is OS-owned."""
         if type(items) is not int or not 0 <= items <= 9007199254740991:
             return False
+        return self._enqueue(items)
+
+    def notify_updated(self, version):
+        if not isinstance(version, str) or not re.fullmatch(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}", version):
+            return False
+        return self._enqueue(version)
+
+    def _enqueue(self, items):
         with self._lock:
             if os.name != "nt" or self._stop.is_set() or self._unavailable:
                 return False

@@ -145,3 +145,23 @@ Forever auction and commodities routes (community report, November 6, 2026):
 
 Observed snapshot cadence (independent tracker):
    https://ahprices.com/about
+
+SOFTWARE UPDATES (0.4.0+)
+
+Installed copies check stable GitHub releases every six hours when due,
+including at startup. Auction checks continue every minute. A newer release
+is verified and installed after the current auction check; the console then
+reopens. App settings, API credentials, history, and saved WoW paths remain.
+Use /reload after the Windows update notice. A future addon adding files may
+need a full WoW restart. The source checkout never overwrites itself.
+
+Stop the monitor before changing settings or running a manual installation:
+  update.cmd                       Check/install a newer release now
+  start.cmd --check-update         Check only (no installer download)
+  start.cmd --auto-update off      Disable automatic software updates
+  start.cmd --auto-update on       Enable automatic software updates
+  start.cmd --auto-update status   Show the saved setting
+  start.cmd --version              Show the application version
+
+Existing 0.3.0 users install 0.4.0 once to acquire this updater. No GitHub
+account or additional API key is needed. See SETUP-README.txt for recovery.

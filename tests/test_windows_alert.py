@@ -31,6 +31,16 @@ class Recorder:
 
 
 class NotificationTests(unittest.TestCase):
+    def test_software_update_notice_contains_version_and_reload(self):
+        with patch.object(alerts.os, "name", "nt"), patch.object(alerts.threading.Thread, "start"):
+            notifier = alerts.PriceNotifier()
+            self.assertFalse(notifier.notify_updated("bad-version"))
+            self.assertTrue(notifier.notify_updated("0.4.0"))
+            value = notifier._pending.get_nowait()
+            self.assertIn("0.4.0", alerts._message(value))
+            self.assertIn("/reload", alerts._message(value))
+            notifier.close()
+
     def test_constructor_and_unused_close_have_no_native_effects(self):
         with patch.object(alerts, "_TrayWindow") as backend:
             notifier = alerts.PriceNotifier()
