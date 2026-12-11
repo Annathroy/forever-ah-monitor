@@ -132,3 +132,7 @@ Use [Issues](https://github.com/Annathroy/forever-ah-monitor/issues) for bugs an
 Project code is [MIT licensed](LICENSE). Bundled Python and its components retain their own licenses; the installer includes `runtime/LICENSE.txt`. Fengari is a development-only Lua test dependency. See [third-party notices](THIRD-PARTY-NOTICES.txt).
 
 This is an independent community project, not affiliated with or endorsed by Blizzard Entertainment. Auctionator remains a separate addon.
+
+## Buy me a coffee
+
+Link if You would like to support me: https://buymeacoffee.com/annathroy
