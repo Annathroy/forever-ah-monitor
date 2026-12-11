@@ -217,6 +217,7 @@ class StagingTests(unittest.TestCase):
         config = json.loads((repo / "installer/build-config.json").read_text())
         self.assertEqual(config["app_version"], APP_VERSION)
         self.assertIn(f'#define AppVersion "{APP_VERSION}"', (repo / "installer/ForeverAH.iss").read_text())
+        self.assertIn(f'## Version: {APP_VERSION}', (repo / "app/addon/ForeverAH/ForeverAH.toc").read_text())
 
     def test_monitor_hands_off_only_after_completed_auction_check(self):
         order = []

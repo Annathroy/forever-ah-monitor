@@ -22,7 +22,7 @@ def installed_app(app_dir):
             and not (root.parent / ".git").exists() and not (root / ".git").exists())
 
 
-def handoff(app_dir, update, addon_dir, data_dir):
+def handoff(app_dir, update, addon_dir, data_dir, *, restart=True):
     """Start a separate helper; the caller must then exit with UPDATE_EXIT."""
     app_dir = Path(app_dir).resolve(strict=True)
     if not installed_app(app_dir):
@@ -46,7 +46,7 @@ def handoff(app_dir, update, addon_dir, data_dir):
     _atomic_write(request, json.dumps({
         "schema": 1, "app_dir": str(app_dir), "installer_path": str(expected),
         "expected_sha256": update.expected_sha256, "addons_root": str(addon_dir.parent),
-        "parent_pid": os.getpid(), "version": update.version, "restart": True,
+        "parent_pid": os.getpid(), "version": update.version, "restart": restart,
         "data_dir": str(Path(data_dir).resolve()),
     }).encode("utf-8"))
     powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"

@@ -62,13 +62,33 @@ $request = @{schema=1; app_dir=$app; installer_path=$stagedInstaller;
     version=$version; restart=$false; data_dir=$customData}
 [IO.File]::WriteAllText($requestPath, ($request | ConvertTo-Json))
 $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-& $powershell -NoProfile -ExecutionPolicy Bypass -File $helper -RequestPath $requestPath
-if ($LASTEXITCODE -ne 0) {
-    Get-Content -LiteralPath (Join-Path $app 'updates\result.json')
-    throw 'Automatic update helper failed.'
-}
+$handoffScript = Join-Path $fixture 'handoff_test.py'
+$handoffCode = @'
+import json
+from pathlib import Path
+import sys
+r = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8-sig"))
+sys.path.insert(0, r["app_dir"])
+from app import InstanceLock
+from updater import UpdateInfo
+from update_handoff import handoff, UPDATE_EXIT
+with InstanceLock(r["app_dir"]), InstanceLock(r["data_dir"]):
+    update = UpdateInfo(r["version"], Path(r["installer_path"]), r["expected_sha256"], "fixture")
+    handoff(Path(r["app_dir"]), update, Path(r["addons_root"]) / "ForeverAH", Path(r["data_dir"]), restart=False)
+raise SystemExit(UPDATE_EXIT)
+'@
+[IO.File]::WriteAllText($handoffScript, $handoffCode)
+& (Join-Path $app 'runtime\python.exe') -X utf8 $handoffScript $requestPath
+if ($LASTEXITCODE -ne 42) { throw 'Monitor did not complete the safe update handoff.' }
+$resultPath = Join-Path $app 'updates\result.json'
+$deadline = [DateTime]::UtcNow.AddSeconds(120)
+while (-not (Test-Path -LiteralPath $resultPath) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 500 }
+if (-not (Test-Path -LiteralPath $resultPath)) { throw 'Update helper did not finish in time.' }
 $result = Get-Content -LiteralPath (Join-Path $app 'updates\result.json') -Raw | ConvertFrom-Json
-if ($result.status -ne 'success' -or $result.restart_started) { throw 'Wrong helper result.' }
+if ($result.status -ne 'success' -or $result.restart_started) {
+    Get-Content -LiteralPath $resultPath
+    throw 'Wrong helper result.'
+}
 foreach ($file in $preserve.Keys) {
     if ((Get-FileHash -LiteralPath $file).Hash -ne $preserve[$file]) { throw 'Automatic update changed user data.' }
 }
