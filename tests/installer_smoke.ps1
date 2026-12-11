@@ -122,3 +122,6 @@ foreach ($file in $preserve.Keys) {
     if ((Get-FileHash -LiteralPath $file).Hash -ne $preserve[$file]) { throw 'Uninstall changed preserved data.' }
 }
 Write-Output 'Installer smoke passed: Unicode paths, automatic update, custom data, failed-update recovery, and uninstall preservation.'
+# The intentional helper failure above leaves LASTEXITCODE=1. All assertions
+# have now passed; do not propagate that expected failure to the CI wrapper.
+exit 0
