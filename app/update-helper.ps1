@@ -23,7 +23,9 @@ function Write-AtomicBytes([string]$Path, [byte[]]$Bytes) {
     $temporary = Join-Path ([IO.Path]::GetDirectoryName($Path)) ([IO.Path]::GetRandomFileName())
     [IO.File]::WriteAllBytes($temporary, $Bytes)
     try {
-        if ([IO.File]::Exists($Path)) { [IO.File]::Replace($temporary, $Path, $null) }
+        # Windows PowerShell 5 coerces $null to an empty string for this .NET
+        # argument; NullString passes a real null backup path to File.Replace.
+        if ([IO.File]::Exists($Path)) { [IO.File]::Replace($temporary, $Path, [NullString]::Value) }
         else { [IO.File]::Move($temporary, $Path) }
     } finally {
         if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }

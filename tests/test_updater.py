@@ -298,7 +298,12 @@ class WindowsHelperTests(unittest.TestCase):
     def test_busy_monitor_prevents_installation(self):
         with app.InstanceLock(self.app):
             result = self.run_helper(validate=False)
+            self.assertEqual(result.returncode, 1, result.stderr.decode(errors="replace"))
+            # A second failure replaces an existing result atomically using
+            # Windows PowerShell 5/.NET Framework, not PowerShell 7 semantics.
+            result = self.run_helper(validate=False)
         self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr, b"")
         saved = json.loads((self.app / "updates/result.json").read_text())
         self.assertEqual(saved["status"], "failed")
         self.assertFalse(saved["restart_started"])
