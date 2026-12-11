@@ -134,7 +134,11 @@ try {
     $version = & $python -X utf8 (Join-Path $app 'app.py') --version
     if ($LASTEXITCODE -ne 0 -or $version -ne $request.version) { throw 'Installed app version verification failed.' }
     foreach ($name in @('ForeverAH.toc', 'Tooltip.lua')) {
-        if ((Get-Sha256 (Join-Path $app ('addon\ForeverAH\' + $name))) -ne (Get-Sha256 (Join-Path $addon $name))) {
+        # install_addon reads universal newlines and writes LF, so compare the
+        # same normalized text instead of rejecting a CRLF-packaged TOC file.
+        $packagedCode = [IO.File]::ReadAllText((Join-Path $app ('addon\ForeverAH\' + $name))).Replace("`r`n", "`n")
+        $installedCode = [IO.File]::ReadAllText((Join-Path $addon $name)).Replace("`r`n", "`n")
+        if ($packagedCode -cne $installedCode) {
             throw 'Installed addon code verification failed.'
         }
     }
