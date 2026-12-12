@@ -16,7 +16,7 @@ The installer asks for two folders:
 
 The installer remembers the chosen game folder and can create a desktop
 shortcut. It does not include anyone's API credentials or auction history.
-If you reinstall over an existing app, close that app's CMD window first.
+Before reinstalling, stop the monitor with Exit in the tray or Ctrl+C in CMD.
 Your existing credentials, auction history, and generated prices are kept.
 
 2. GET FREE BLIZZARD API CREDENTIALS
@@ -41,9 +41,14 @@ If credentials are already configured in this same app folder, skip this step.
 4. START MONITORING
 
 Use the Forever AH Monitor desktop/Start menu shortcut, or start.cmd.
-Leave its CMD window open. It fetches immediately and waits 60 seconds between
-checks, unless Blizzard requests a longer retry delay. Press Ctrl+C to stop.
-Press U in this window to check for software updates without restarting.
+The app fetches immediately and waits 60 seconds between checks unless
+Blizzard requests a longer retry delay. In CMD, press Ctrl+C to stop or
+press U to check for software updates without restarting.
+
+Look for Forever AH Monitor near the clock or under the hidden icons arrow.
+Click its icon to restore the window. Right-click for Open, Hide, or Exit.
+Hide keeps checks and notifications running. If Hide is unavailable, run the
+monitor in its own CMD window. Exit stops it after the current check.
 
 Every check has a timestamp in CMD. Only changed auction data updates the
 saved snapshots, change log, and addon export. Windows alerts ask you to
@@ -105,6 +110,9 @@ SOFTWARE UPDATES
   update notice. A release adding addon files may require a full WoW restart.
   No: skip this version in background checks. Press U to reconsider.
   Cancel or close the prompt: ask again at the next check.
+
+  Starting with 0.4.6, the update prompt and tray menu use each display's
+  Windows scaling. You'll see the change after installing the update.
 
   To check only, run start.cmd --check-update from CMD.
   To disable background software checks,

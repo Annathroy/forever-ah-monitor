@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.6 — 2026-12-12
+
+- Show a tray icon as soon as monitoring starts. Click to restore the window or right-click for **Open**, **Hide**, and **Exit**. The monitor keeps checking while hidden.
+- Use per-monitor Windows scaling for the update prompt and tray menu to reduce blur on high-DPI displays.
+
 ## 0.4.5 — 2026-12-12
 
 - Press **U** in the running monitor to check GitHub immediately, even for a skipped release or with automatic checks off. Auction checks continue while you decide whether to update.

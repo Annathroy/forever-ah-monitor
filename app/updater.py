@@ -6,6 +6,7 @@ and installation handoff only after receiving a verified UpdateInfo.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager, suppress
 import ctypes
 from ctypes import wintypes
 from dataclasses import dataclass, replace
@@ -18,6 +19,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import struct
 import tempfile
 import threading
 import time
@@ -75,23 +77,97 @@ def version_tuple(value):
     return tuple(int(part) for part in value.removeprefix("v").split("."))
 
 
+@contextmanager
+def per_monitor_dpi(user32):
+    """Scale native UI for its current display without changing other threads."""
+    previous = None
+    with suppress(AttributeError, OSError, ctypes.ArgumentError):
+        set_context = user32.SetThreadDpiAwarenessContext
+        set_context.argtypes = [ctypes.c_void_p]
+        set_context.restype = ctypes.c_void_p
+        previous = set_context(-4)  # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+    try:
+        yield
+    finally:
+        if previous:
+            with suppress(OSError, ctypes.ArgumentError):
+                set_context(previous)
+
+
+IDYES, IDNO, IDCANCEL = 6, 7, 2
+
+
+def _update_template(current_version, version):
+    """Native DLGTEMPLATE in dialog units, so Windows scales fonts and controls."""
+    def wide(text):
+        return (text + "\0").encode("utf-16-le")
+
+    # WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_CENTER | DS_MODALFRAME | DS_SETFONT
+    style = 0x80C808C0
+    STATIC, BUTTON = 0x82, 0x80
+    TABSTOP, DEFAULT = 0x10000, 0x01
+    controls = [
+        # class, style, ID, x, y, width, height, text
+        (STATIC, 0, 101, 12, 11, 222, 11, "Update Forever AH Monitor and its WoW addon?"),
+        (STATIC, 0, 102, 12, 26, 222, 11, f"Installed  {current_version}          Available  {version}"),
+        (STATIC, 0, 103, 12, 47, 34, 11, "Yes"),
+        (STATIC, 0, 104, 46, 47, 188, 21, "Download both and restart the monitor.\r\nType /reload in WoW after the update."),
+        (STATIC, 0, 105, 12, 72, 34, 11, "No"),
+        (STATIC, 0, 106, 46, 72, 188, 11, "Skip this version. Press U to reconsider."),
+        (STATIC, 0, 107, 12, 87, 34, 11, "Cancel"),
+        (STATIC, 0, 108, 46, 87, 188, 11, "Ask again at the next scheduled check."),
+        (BUTTON, TABSTOP, IDYES, 68, 109, 52, 16, "&Yes"),
+        (BUTTON, TABSTOP | DEFAULT, IDNO, 125, 109, 52, 16, "&No"),
+        (BUTTON, TABSTOP, IDCANCEL, 182, 109, 52, 16, "Cancel"),
+    ]
+    data = bytearray(struct.pack("<IIHhhhhHH", style, 0, len(controls), 0, 0, 246, 136, 0, 0))
+    data += wide("Forever AH Monitor update") + struct.pack("<H", 9) + wide("Segoe UI")
+    for kind, flags, ident, x, y, width, height, text in controls:
+        # Each DLGITEMTEMPLATE must start on a DWORD boundary.
+        data += b"\0" * (-len(data) % 4)
+        data += struct.pack("<IIhhhhHHH", 0x50000000 | flags, 0, x, y, width, height,
+                            ident, 0xFFFF, kind)  # WS_CHILD | WS_VISIBLE, predefined class
+        data += wide(text) + b"\0\0"
+    return bytes(data)
+
+
+def _update_dialog(user, template):
+    # MessageBoxW can force system DPI even on a per-monitor-aware thread.
+    # A standard dialog gets automatic PMv2 relayout when moved between screens.
+    proc_type = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT,
+                                  ctypes.c_size_t, ctypes.c_ssize_t)
+    user.GetDlgItem.argtypes = [wintypes.HWND, ctypes.c_int]
+    user.GetDlgItem.restype = wintypes.HWND
+    user.SetFocus.argtypes = [wintypes.HWND]
+    user.SetFocus.restype = wintypes.HWND
+    user.EndDialog.argtypes = [wintypes.HWND, ctypes.c_ssize_t]
+    user.EndDialog.restype = wintypes.BOOL
+    dialog = user.DialogBoxIndirectParamW
+    dialog.argtypes = [wintypes.HINSTANCE, wintypes.LPVOID, wintypes.HWND, proc_type, ctypes.c_ssize_t]
+    dialog.restype = ctypes.c_ssize_t
+
+    @proc_type
+    def callback(hwnd, message, wparam, lparam):
+        if message == 0x0110:  # WM_INITDIALOG
+            user.SetFocus(user.GetDlgItem(hwnd, IDNO))
+            return 0  # Focus has been set explicitly.
+        if message == 0x0111 and wparam in (IDYES, IDNO, IDCANCEL):  # WM_COMMAND / BN_CLICKED
+            user.EndDialog(hwnd, wparam)
+            return 1
+        if message == 0x0010:  # WM_CLOSE
+            user.EndDialog(hwnd, IDCANCEL)
+            return 1
+        return 0
+
+    return dialog(None, ctypes.create_string_buffer(template), None, callback, 0)
+
+
 def ask_update(current_version, version):
     """Return True only for Yes, False for a version skip, None to defer."""
-    message = (
-        "Download and install Forever AH Monitor and its WoW addon?\n\n"
-        f"Installed: {current_version}     Available: {version}\n\n"
-        "Yes: Update both and restart the monitor. Type /reload in WoW afterwards.\n"
-        "No: Skip this version. Press U in the monitor to reconsider.\n"
-        "Cancel: Ask again at the next scheduled check."
-    )
-    MB_YESNOCANCEL, MB_ICONINFORMATION, MB_DEFBUTTON2 = 0x03, 0x40, 0x100
-    IDYES, IDNO = 6, 7
     try:
-        dialog = ctypes.WinDLL("user32").MessageBoxW
-        dialog.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.UINT]
-        dialog.restype = ctypes.c_int
-        response = dialog(None, message, "Forever AH Monitor update",
-                          MB_YESNOCANCEL | MB_ICONINFORMATION | MB_DEFBUTTON2)
+        user32 = ctypes.WinDLL("user32")
+        with per_monitor_dpi(user32):
+            response = _update_dialog(user32, _update_template(current_version, version))
     except (AttributeError, OSError, ctypes.ArgumentError):
         return None
     if response == IDYES:

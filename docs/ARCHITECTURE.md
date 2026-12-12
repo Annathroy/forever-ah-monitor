@@ -15,6 +15,12 @@ The fingerprint covers canonicalized auction records. Exact duplicate records ar
 
 `data/latest.json` is the latest different snapshot, `previous.json` the preceding different snapshot. Unchanged probes update only `status.json` and the console. The persistent log records new snapshot/change summaries and completed exports.
 
+## Windows tray and dialogs
+
+During continuous monitoring, `windows_alert.py` starts the tray icon on a separate thread before the first price alert. A left-click or **Open** restores the existing window. **Hide** changes only its visibility and is disabled for shared or unsupported terminal windows. **Exit** signals the monitor loop to finish any current fetch, release its locks, and remove the icon.
+
+The tray menu and update prompt request per-monitor DPI awareness on their respective threads when Windows supports it. The version already running draws the approval prompt, so the change takes effect after the upgrade.
+
 ## Price export
 
 `price_export.py` calculates minimum unit buyouts using exact fractions, rounding the final minimum up to a whole copper. Listings divide buyout by stack size; commodities use unit price. Bid-only and zero-price rows do not supply a buyout. Item variants are flagged when pooled under a base item ID.

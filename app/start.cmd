@@ -18,5 +18,5 @@ set "FOREVER_AH_EXIT=1"
 
 :finish
 if "%FOREVER_AH_EXIT%"=="42" exit /b 42
-if "%~1"=="" pause
+if not "%FOREVER_AH_EXIT%"=="0" if "%~1"=="" pause
 exit /b %FOREVER_AH_EXIT%

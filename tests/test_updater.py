@@ -65,16 +65,57 @@ class ConsoleShortcutTests(unittest.TestCase):
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_update_dialog_restores_thread_dpi_even_on_failure(self):
+        previous = 0xFFFFFFFFFFFFFFFE
+        with patch.object(u.ctypes, "WinDLL", create=True) as dll, patch.object(u, "_update_dialog") as prompt:
+            user = dll.return_value
+            active = previous
+            def switch(context):
+                nonlocal active
+                old, active = active, context
+                return old
+            user.SetThreadDpiAwarenessContext.side_effect = switch
+            for answer in (6, OSError("no desktop")):
+                def dialog(*args):
+                    self.assertEqual(active, -4)
+                    if isinstance(answer, OSError):
+                        raise answer
+                    return answer
+                prompt.side_effect = dialog
+                self.assertIs(u.ask_update(APP_VERSION, "0.5.0"), True if answer == 6 else None)
+                self.assertEqual(active, previous)
+
+    def test_missing_or_unavailable_dpi_support_keeps_consent_prompt(self):
+        with patch.object(u.ctypes, "WinDLL", create=True) as dll, patch.object(u, "_update_dialog", return_value=7) as prompt:
+            user = dll.return_value
+            user.SetThreadDpiAwarenessContext.return_value = None
+            self.assertIs(u.ask_update(APP_VERSION, "0.5.0"), False)
+            user.SetThreadDpiAwarenessContext.assert_called_once_with(-4)
+            del user.SetThreadDpiAwarenessContext
+            self.assertIs(u.ask_update(APP_VERSION, "0.5.0"), False)
+            self.assertEqual(prompt.call_count, 2)
+
     def test_native_question_defaults_to_no_and_only_yes_approves(self):
-        with patch.object(u.ctypes, "WinDLL", create=True) as dll:
-            dialog = dll.return_value.MessageBoxW
-            for response, decision in ((6, True), (7, False), (2, None), (0, None), (32000, None), (99, None)):
+        with patch.object(u.ctypes, "WinDLL", create=True) as dll, \
+             patch.object(u.ctypes, "WINFUNCTYPE", u.ctypes.CFUNCTYPE, create=True):
+            user = dll.return_value
+            dialog = user.DialogBoxIndirectParamW
+            for response, decision in ((6, True), (7, False), (2, None), (0, None), (-1, None), (99, None)):
                 dialog.return_value = response
                 self.assertIs(u.ask_update(APP_VERSION, "0.5.0"), decision)
-            _, message, _, flags = dialog.call_args.args
-            self.assertIn(APP_VERSION, message)
-            self.assertIn("0.5.0", message)
-            self.assertEqual(flags & 0x30F, 0x103)
+            _, template, _, callback, _ = dialog.call_args.args
+            for label in (APP_VERSION, "0.5.0", "&Yes", "&No", "Cancel"):
+                self.assertIn(label.encode("utf-16-le"), template.raw)
+            user.GetDlgItem.return_value = 456
+            self.assertEqual(callback(123, 0x0110, 0, 0), 0)
+            user.GetDlgItem.assert_called_once_with(123, 7)
+            user.SetFocus.assert_called_once_with(456)
+            for message, command, answer in ((0x0111, 6, 6), (0x0111, 7, 7), (0x0111, 2, 2), (0x0010, 0, 2)):
+                self.assertEqual(callback(123, message, command, 0), 1)
+                user.EndDialog.assert_called_with(123, answer)
+            user.EndDialog.reset_mock()
+            self.assertEqual(callback(123, 0x0111, 0x10006, 0), 0)
+            user.EndDialog.assert_not_called()
             dialog.side_effect = OSError("no desktop")
             self.assertIsNone(u.ask_update(APP_VERSION, "0.5.0"))
 
@@ -436,14 +477,62 @@ class StagingTests(unittest.TestCase):
         with app.InstanceLock(self.root), app.InstanceLock(self.root / "data"):
             pass
 
-    def test_one_check_mode_never_starts_software_updates(self):
+    def test_tray_exit_finishes_current_check_and_never_hands_off_an_update(self):
+        for when in ("check", "poll", "wait"):
+            monitor = Mock(previous=None)
+            manager = Mock()
+            notifier = Mock()
+            exit_requested = None
+
+            def start(event):
+                nonlocal exit_requested
+                exit_requested = event
+                event.wait = Mock(side_effect=lambda timeout: event.set())
+                return True
+
+            def finish_check(*, schedule):
+                if when == "check":
+                    exit_requested.set()
+                return {"interval_seconds": 60}
+
+            def poll(*, force=False):
+                if manager.poll.call_count == 1:
+                    return None  # Initial update check.
+                self.assertEqual(manager.poll.call_count, 2)
+                if when == "poll":
+                    exit_requested.set()
+                    return Mock(version="0.5.0")
+
+            monitor.check_once.side_effect = finish_check
+            manager.poll.side_effect = poll
+            notifier.start.side_effect = start
+            with self.subTest(when=when), patch.object(app, "APP_DIR", self.root), \
+                 patch.object(app, "load_credentials", return_value=("fixture", "fixture")), \
+                 patch.object(app, "installed_app", return_value=True), patch.object(app, "UpdateManager", return_value=manager), \
+                 patch.object(app, "load_addon_destination", return_value=None), patch.object(app, "update_shortcut", return_value=None), \
+                 patch.object(app, "Monitor", return_value=monitor), patch("windows_alert.PriceNotifier", return_value=notifier), \
+                 patch.object(app, "handoff") as send, redirect_stdout(StringIO()):
+                self.assertEqual(app.main([]), 0)
+                notifier.start.assert_called_once()
+                monitor.check_once.assert_called_once_with(schedule=True)
+                self.assertEqual(manager.poll.call_count, 1 if when == "check" else 2)
+                self.assertEqual(exit_requested.wait.call_count, 1 if when == "wait" else 0)
+                send.assert_not_called()
+                manager.close.assert_called_once()
+                notifier.close.assert_called_once()
+                with app.InstanceLock(self.root), app.InstanceLock(self.root / "data"):
+                    pass
+
+    def test_one_check_mode_never_starts_software_updates_or_tray(self):
         monitor = Mock(previous=None)
         monitor.check_once.return_value = {"result": "UNCHANGED"}
         with patch.object(app, "APP_DIR", self.root), patch.object(app, "load_credentials", return_value=("fixture", "fixture")), \
              patch.object(app, "UpdateManager") as manager, patch.object(app, "load_addon_destination", return_value=None), \
-             patch.object(app, "Monitor", return_value=monitor), patch("windows_alert.PriceNotifier"), redirect_stdout(StringIO()):
+             patch.object(app, "Monitor", return_value=monitor), patch("windows_alert.PriceNotifier") as notifier, redirect_stdout(StringIO()):
             self.assertEqual(app.main(["--once"]), 0)
         manager.assert_not_called()
+        notifier.return_value.start.assert_not_called()
+        notifier.return_value.close.assert_called_once()
 
     def test_auto_update_preferences_cannot_race_running_monitor(self):
         with app.InstanceLock(self.root), patch.object(app, "APP_DIR", self.root), \

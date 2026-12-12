@@ -32,9 +32,21 @@ and license information.
 
    start.cmd
 
-Leave the CMD window open while you want it to run. Press Ctrl+C to stop.
-Press U in that window to check GitHub for updates without restarting.
+Press U in CMD to check GitHub for updates. Press Ctrl+C to stop.
 Run setup.cmd again if you need to replace the saved credentials.
+
+WINDOWS TRAY CONTROLS
+
+The Forever AH Monitor icon appears near the clock when monitoring starts.
+Check the hidden icons under the arrow if needed. Click once to restore the
+running monitor or right-click for these options.
+
+   Open   Bring the existing CMD window to the front.
+   Hide   Keep checks and notifications running with the window hidden.
+   Exit   Stop the monitor after the current auction check finishes.
+
+Hide is unavailable in shared or unsupported terminal windows. Run the
+monitor in its own CMD window to use Hide.
 
 COMMANDS
 
@@ -62,7 +74,7 @@ See ADDON-README.txt for setup and price meaning.
 Restart WoW once if the new addon does not appear in the AddOns list. Enable
 Forever AH, then log in. After later exports, use /reload to load new prices.
 Use /fah in game to see the loaded data's age and target (EU PvP Alliance).
-The CMD app must remain open to keep downloading and exporting newer data.
+Keep the monitor running, visible or hidden, to download and export new data.
 After changed prices are successfully exported, a Windows notification asks you
 to type /reload in WoW. Unchanged checks do not send notifications. Windows
 notification settings, Do Not Disturb, or full-screen mode can hide alerts;
@@ -165,6 +177,9 @@ downloading each update. Auction checks continue every minute while you decide.
            after the current auction check finishes. The console reopens.
   No       Skip this version in background checks. Press U to reconsider.
   Cancel   Ask again at the next check. Closing the prompt does the same.
+
+Starting with 0.4.6, the update prompt and tray menu use each display's
+Windows scaling. This change takes effect after the upgrade.
 
 App settings, API credentials, history, and saved WoW paths remain.
 Use /reload after the Windows update notice. A future addon adding files may

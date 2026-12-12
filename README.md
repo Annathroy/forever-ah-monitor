@@ -14,7 +14,7 @@ A Windows CMD app and WoW addon that put Blizzard's auction snapshot prices into
 1. Run the installer and choose the app folder and your WoW folder. It accepts `World of Warcraft`, `_forever_`, `Interface`, or `AddOns` and checks the Forever client path.
 2. Open the setup README when prompted at the end.
 3. Create your own client at the [Battle.net Developer Portal](https://develop.battle.net/access/clients), then run `setup.cmd` to enter your Client ID and Secret locally.
-4. Run `start.cmd` or the installed shortcut. Keep its CMD window open.
+4. Run `start.cmd` or the installed shortcut. You can hide the CMD window from the Windows system tray.
 5. Restart WoW once after the first addon install, enable **Forever AH**, and keep Auctionator enabled if you use it.
 6. When the Windows notification says new prices are ready, type `/reload` in game.
 
@@ -35,11 +35,19 @@ See the [complete setup guide](app/SETUP-README.txt), [app reference](app/README
 - Provides an hourly in-game reload reminder, deferred during combat. This reminder is time-based; it cannot detect external file changes while WoW's UI is running.
 - Automatically checks GitHub for stable releases and asks before updating the app and addon together.
 
+## Windows tray controls
+
+The **Forever AH Monitor** icon appears near the clock when monitoring starts. Check the hidden icons under the arrow if you don't see it. Click once to bring back the running monitor. Right-click for **Open**, **Hide**, or **Exit**.
+
+**Hide** keeps auction checks and notifications running. If Hide is unavailable, run the monitor in its own CMD window. **Exit** lets the current auction check finish and stops the monitor.
+
 ## Software updates
 
 **Press U in the running monitor's CMD window** to check GitHub now. Uppercase or lowercase works without Enter. CMD tells you if you're up to date. A check already in progress won't be duplicated. The shortcut works even with automatic checks off and leaves that setting unchanged.
 
 The shortcut requires 0.4.5 or later. On 0.4.2–0.4.4, accept the existing Windows update prompt, or stop the monitor and run `update.cmd` to get it sooner.
+
+Starting with 0.4.6, the update prompt and tray menu use each display's Windows scaling. The prompt offering 0.4.6 still uses the previous version's display settings.
 
 **Starting with 0.4.2, you decide whether to install each release.** The installed app checks GitHub when due at startup, then every six hours in the background. Auction checks continue every minute while the Windows prompt is open.
 

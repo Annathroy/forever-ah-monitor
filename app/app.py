@@ -19,6 +19,7 @@ from pathlib import Path
 import ssl
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -695,7 +696,10 @@ def main(argv=None):
             logger = make_logger(args.data_dir)
             logger.info("START | checks every 60 seconds | timestamps use Windows local time with UTC offset | Ctrl+C stops")
             from windows_alert import PriceNotifier
+            exit_requested = threading.Event()
             notifier = PriceNotifier()
+            if not args.once and notifier.start(exit_requested):
+                logger.info("TRAY | Click the icon to open the monitor. Right-click for Open, Hide or Exit.")
             check_key = None
             if not args.once and installed_app(APP_DIR):
                 updates = UpdateManager(APP_DIR, APP_VERSION, logger)
@@ -708,25 +712,30 @@ def main(argv=None):
             monitor = Monitor(ApiClient(client_id, secret), args.data_dir, logger, load_addon_destination(), notifier)
             if monitor.previous:
                 logger.info("Loaded previous successful snapshot from %s", display_time(monitor.previous["checked_at"]))
-            while True:
+            while not exit_requested.is_set():
                 result = monitor.check_once(schedule=not args.once)
                 if args.once:
                     logger.info("STOP | one-check mode; no further check is scheduled")
                     return 1 if result["result"] == "ERROR" else 0
-                # Short sleeps keep Ctrl+C responsive, including on Windows.
+                # Exit wakes the wait immediately. Short timeouts keep U and Ctrl+C responsive.
                 deadline = time.monotonic() + result["interval_seconds"]
-                while time.monotonic() < deadline:
+                while not exit_requested.is_set() and time.monotonic() < deadline:
                     if updates is not None:
                         ready = updates.poll(force=check_key is not None and check_key())
                         if ready is not None:
                             try:
-                                handoff(APP_DIR, ready, load_addon_destination(), args.data_dir)
+                                destination = load_addon_destination()
+                                if exit_requested.is_set():
+                                    break
+                                handoff(APP_DIR, ready, destination, args.data_dir)
                             except (UpdateError, MonitorError, OSError):
                                 logger.warning("UPDATE | Could not hand off installation. Monitoring continues; press U to retry.")
                             else:
                                 logger.info("UPDATE | Installing %s; the monitor will restart automatically.", ready.version)
                                 return UPDATE_EXIT
-                    time.sleep(min(0.25 if check_key else 1.0, max(0, deadline - time.monotonic())))
+                    exit_requested.wait(min(0.25 if check_key else 1.0, max(0, deadline - time.monotonic())))
+            logger.info("STOP | Exit requested from the system tray.")
+            return 0
     except KeyboardInterrupt:
         print("\nStopped. Saved snapshots are kept for the next start.")
         return 0

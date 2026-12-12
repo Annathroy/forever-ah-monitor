@@ -104,6 +104,9 @@ class NotificationTests(unittest.TestCase):
 
     def tray(self, results):
         tray = alerts._TrayWindow.__new__(alerts._TrayWindow)
+        tray.user, tray.kernel, tray.hwnd = Mock(), Mock(), 42
+        tray.hidden, tray.exit_requested = None, None
+        tray.enum_type = lambda callback: callback
         tray.data = alerts._NOTIFYICONDATAW()
         tray.icon_added = True
         tray.calls = []
@@ -113,6 +116,99 @@ class NotificationTests(unittest.TestCase):
             return next(results)
         tray.shell = Mock(Shell_NotifyIconW=notify)
         return tray
+
+    def test_interactive_icon_handles_clicks_even_after_explorer_restart(self):
+        tray = self.tray(iter([True, False, True, True]))
+        tray.exit_requested = threading.Event()
+        tray._add_icon()
+        tray._show(42)
+        self.assertEqual(tray.data.uCallbackMessage, alerts.WM_TRAY)
+        for index in (0, 2):
+            self.assertEqual(tray.calls[index][:2], (alerts.NIM_ADD,
+                             alerts.NIF_ICON | alerts.NIF_MESSAGE | alerts.NIF_TIP))
+
+    def test_tray_starts_before_prices_and_reuses_worker(self):
+        event = threading.Event()
+        backend = Recorder()
+        with patch.object(alerts, "_TrayWindow", return_value=backend) as create, patch.object(alerts.os, "name", "nt"):
+            notifier = alerts.PriceNotifier()
+            self.addCleanup(notifier.close)
+            self.assertTrue(notifier.start(event))
+            self.assertTrue(notifier._thread.is_alive())
+            self.assertTrue(notifier.notify_changed(1))
+            self.assertTrue(backend.received.wait(1))
+            create.assert_called_once_with(event)
+            self.assertFalse(event.is_set())
+
+    def test_left_click_restores_minimized_window_then_shows_without_resizing(self):
+        tray = self.tray(iter([]))
+        tray.kernel.GetConsoleWindow.return_value = 10
+        tray._class_name = Mock(return_value="ConsoleWindowClass")
+        for minimized, event, how in ((True, alerts.WM_LBUTTONUP, alerts.SW_RESTORE),
+                                      (False, alerts.NIN_KEYSELECT, alerts.SW_SHOW)):
+            tray.user.IsIconic.return_value = minimized
+            tray._click(event)
+            tray.user.ShowWindow.assert_called_with(10, how)
+            tray.user.SetForegroundWindow.assert_called_with(10)
+        tray.user.TrackPopupMenu.assert_not_called()
+
+    def test_right_click_menu_commands_dismissal_and_cleanup(self):
+        tray = self.tray(iter([]))
+        tray.exit_requested = threading.Event()
+        tray._console = Mock(return_value=10)
+        tray.user.IsIconic.return_value = False
+        tray.user.IsWindowVisible.side_effect = [False, True]
+        tray.user.TrackPopupMenu.side_effect = [0, alerts.HIDE, alerts.OPEN, alerts.EXIT]
+        tray._click(alerts.WM_RBUTTONUP)
+        self.assertEqual([c.args[3] for c in tray.user.AppendMenuW.call_args_list],
+                         ["&Open", "&Hide", None, "E&xit"])
+        tray.user.ShowWindow.assert_not_called()
+        tray._click(alerts.WM_RBUTTONUP)
+        tray.user.ShowWindow.assert_called_once_with(10, alerts.SW_HIDE)
+        self.assertEqual(tray.hidden, 10)
+        self.assertFalse(tray.exit_requested.is_set())
+        tray._click(alerts.WM_RBUTTONUP)
+        tray.user.ShowWindow.assert_called_with(10, alerts.SW_SHOW)
+        self.assertIsNone(tray.hidden)
+        tray._click(alerts.WM_RBUTTONUP)
+        self.assertTrue(tray.exit_requested.is_set())
+        self.assertEqual(tray.user.DestroyMenu.call_count, 4)
+        self.assertEqual(tray.user.PostMessageW.call_count, 4)
+
+    def test_click_retries_if_launcher_overrides_first_show(self):
+        tray = self.tray(iter([]))
+        tray._console = Mock(return_value=10)
+        tray.user.IsIconic.return_value = False
+        tray.user.IsWindowVisible.return_value = False
+        tray._click(alerts.WM_LBUTTONUP)
+        self.assertEqual(tray.user.ShowWindow.call_count, 2)
+        tray.user.ShowWindow.assert_called_with(10, alerts.SW_SHOW)
+
+    def test_hide_only_targets_own_terminal_and_rechecks_when_menu_closes(self):
+        tray = self.tray(iter([]))
+        tray.kernel.GetConsoleWindow.return_value = 10
+        tray._class_name = {10: "PseudoConsoleWindow", 11: "PseudoConsoleWindow",
+                            12: "PseudoConsoleWindow", 20: "CASCADIA_HOSTING_WINDOW_CLASS"}.get
+        tray.user.GetWindow.side_effect = lambda hwnd, relation: 20 if hwnd in (10, 11) else 21
+        windows = [10, 12]
+        tray.user.EnumWindows.side_effect = lambda visit, data: all(visit(h, data) for h in windows)
+        self.assertEqual(tray._console(for_hide=True), 20)
+        def new_tab(*args):
+            windows.append(11)
+            return alerts.HIDE
+        tray.user.TrackPopupMenu.side_effect = new_tab
+        tray._click(alerts.WM_RBUTTONUP)
+        self.assertEqual(tray._console(), 20)
+        self.assertIsNone(tray._console(for_hide=True))
+        tray.user.ShowWindow.assert_not_called()
+
+    def test_unknown_host_never_hides_an_unrelated_window(self):
+        tray = self.tray(iter([]))
+        tray._class_name = Mock(return_value="UnknownHost")
+        tray.user.TrackPopupMenu.return_value = alerts.HIDE
+        tray._click(alerts.WM_RBUTTONUP)
+        self.assertEqual(tray.user.AppendMenuW.call_args_list[1].args[1], alerts.MF_GRAYED)
+        tray.user.ShowWindow.assert_not_called()
 
     def test_notification_content_and_no_focus_api(self):
         tray = self.tray(iter([True]))
