@@ -31,6 +31,7 @@ See the [complete setup guide](app/SETUP-README.txt), [app reference](app/README
 - Preserves Auctionator's Vendor/Auction rows and adds **Auction API** with native coin icons.
 - Shows prices on reagents, crafted results, action-bar items, and spells when WoW identifies the item they create. **No auction data** means the snapshot has no usable buyout for that item.
 - Shows reagent cost, output value, and estimated **profit before and after the 5% AH cut** in a draggable crafting panel. Assumes one successful sale of the minimum yield. Missing prices never count as zero.
+- Hover a recipe on a loot roll, in your bags, or in a chat link to see **Auction API (recipe)** and **Crafted item (each)** separately. The tooltip also estimates reagent cost and profit per craft. The recipe is learned once, so its buyout is not a recurring material cost.
 - Provides an hourly in-game reload reminder, deferred during combat. This reminder is time-based; it cannot detect external file changes while WoW's UI is running.
 - Automatically checks GitHub for stable releases and asks before updating the app and addon together.
 
@@ -42,7 +43,7 @@ See the [complete setup guide](app/SETUP-README.txt), [app reference](app/README
 - **No** skips that version in background checks. To reconsider, stop the monitor and run `update.cmd`. A newer release gets its own prompt.
 - **Cancel** or closing the prompt defers the decision until the next check.
 
-**Upgrading from 0.4.0 or 0.4.1:** These versions download the installer and pause the monitor first. The 0.4.2 installer then asks before replacing files. The default is **No**. If you decline or the prompt times out, the old updater may report a failed update and ask again after 24 hours.
+**Upgrading from 0.4.0 or 0.4.1:** These versions download the installer and pause the monitor first. Setup then asks before replacing files. The default is **No**. If you decline or the prompt times out, the old updater may report a failed update and ask again after 24 hours.
 
 **Upgrading from 0.3.0:** Install the latest release once into your existing app and WoW folders to get the updater. Your API setup stays in place.
 

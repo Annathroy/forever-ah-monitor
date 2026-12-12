@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.3 — 2026-12-12
+
+- Fix recipe loot rolls showing the crafted result's buyout in place of the recipe itself.
+- Show the recipe and crafted item's separate prices, required reagent cost, minimum batch value for multiple outputs, and estimated profit before and after the 5% AH cut. Also works on recipe links and bag items.
+- Keep known prices visible when a schematic or buyout is missing. Incomplete recipes never show a guessed profit.
+
 ## 0.4.2 — 2026-12-12
 
 - Ask for permission in Windows before downloading and installing an app and addon update. Background checks still run every six hours.

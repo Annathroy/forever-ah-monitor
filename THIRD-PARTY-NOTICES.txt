@@ -1,5 +1,10 @@
 Forever AH Monitor project code is provided under the MIT license in LICENSE.
 
+LibProfessionDB v1.10.1 (Forever recipe identifiers)
+  https://www.curseforge.com/wow/addons/libprofessiondb/files/9653856
+  The generated recipe index includes the original MIT copyright and
+  permission notice in app/addon/ForeverAH/Tooltip.lua.
+
 Python 3.15.3 (Windows x64 embeddable distribution)
   Publisher: Python Software Foundation
   https://www.python.org/downloads/release/python-3153/

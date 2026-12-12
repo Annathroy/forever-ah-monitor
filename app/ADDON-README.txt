@@ -65,6 +65,15 @@ is still an hourly reminder. Windows notification settings can suppress alerts.
 
 CRAFTING
 
+On a loot roll, Auction API (recipe) prices the scroll you're rolling on.
+Crafted item (each) is the lowest buyout for one item it makes. This also
+works on recipe links and bag items. You don't need the profession open.
+The tooltip uses the cheapest priced options for required materials, with
+no optional extras. For multiple outputs, Output value shows the minimum
+batch. Profit is per craft and excludes the one-time cost of the recipe.
+If WoW doesn't provide a usable schematic, you can still see the known
+prices, but missing craft estimates show Unavailable.
+
 Reagent and crafted-result item tooltips now show Auction API prices too.
 The recipe/spell ID is resolved to the actual reagent or output item; recipe
 IDs are not used as item IDs. Ambiguous reagent qualities require a known

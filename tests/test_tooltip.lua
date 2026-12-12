@@ -98,6 +98,8 @@ local function boot(options)
     _G.C_TradeSkillUI={}
     _G.C_SpellBook={}
     _G.GetActionInfo=nil
+    _G.GetLootRollItemLink=nil
+    _G.GetLootSlotLink=nil
     _G.GetMacroItem=nil
     _G.GetMacroSpell=nil
     _G.ProfessionsFrame=nil
@@ -330,6 +332,180 @@ end)
 local function nestedItem(id)
     return {type=Enum.TooltipDataLineType.NestedBlock,tooltipType=Enum.TooltipDataType.Item,tooltipID=id}
 end
+
+local function recipeFixture()
+    local data=defaultData()
+    data.prices={[6325]=5000,[6290]=101,[6291]=17,[7751]=9999,[1001]=12345}
+    local c=boot({auctionator=true,data=data,bagItem=6325})
+    Enum.ItemClass={Recipe=9}
+    C_Item.GetItemInfoInstant=function(item)
+        local id=tonumber(item) or tonumber(tostring(item):match("item:(%d+)"))
+        return id,nil,nil,nil,nil,id==6325 and Enum.ItemClass.Recipe or 0
+    end
+    local schematic={recipeID=7751,outputItemID=6290,quantityMin=1,quantityMax=1,
+        reagentSlotSchematics={{required=true,quantityRequired=2,reagents={{itemID=6291}}}}}
+    C_TradeSkillUI.GetRecipeSchematic=function(id,recraft)
+        if id==7751 and recraft==false then return schematic end
+    end
+    local link="|Hitem:6325:0|h[Recipe: Brilliant Smallfish]|h"
+    GetLootRollItemLink=function(roll) if roll==1001 then return link end end
+    GameTooltip.processingInfo={getterName="GetLootRollItem",getterArgs={1001}}
+    return c,schematic,{id=6290,hyperlink="item:6290",lines={nestedItem(6290)}}
+end
+
+local function tooltipRows(tooltip)
+    local rows={}
+    for _,line in ipairs(tooltip.lines) do
+        expect(rows[line.left]==nil,"duplicate row: "..line.left)
+        rows[line.left]=line.right
+    end
+    return rows
+end
+
+test("loot roll prices the recipe separately and estimates profit without consuming its price",function()
+    local c,_,display=recipeFixture()
+    GameTooltip:AddDoubleLine("Auction","Auctionator price")
+    c:show(GameTooltip,display)
+    c:spell(GameTooltip,{id=7751,lines=display.lines})
+    c:show(GameTooltip,display)
+    local rows=tooltipRows(GameTooltip)
+    equal(rows["Auction"],"Auctionator price")
+    equal(rows["Auction API (recipe)"],"5000c")
+    equal(rows["Crafted item (each)"],"101c")
+    equal(rows["Reagent cost"],"34c")
+    equal(rows["Profit (before AH fees)"],"67c")
+    equal(rows["Profit (after 5% AH cut)"],"62c")
+    equal(rows["Output value (x1)"],nil)
+    equal(rows["Auction API"],nil)
+    equal(rows["Vendor"],nil)
+    GameTooltip:clear()
+    GetLootRollItemLink=function() return "item:1001" end
+    c:show(GameTooltip,display)
+    equal(#GameTooltip.lines,1)
+    equal(tooltipRows(GameTooltip)["Auction API"],"12345c")
+end)
+
+test("spell-first roll uses the scroll, minimum output and one auction cut",function()
+    local c,schematic,display=recipeFixture()
+    schematic.quantityMin,schematic.quantityMax=2,4
+    c.ns.data.prices[6290]=19
+    c:spell(GameTooltip,{id=7751,lines=display.lines})
+    local rows=tooltipRows(GameTooltip)
+    equal(rows["Auction API (recipe)"],"5000c")
+    equal(rows["Crafted item (each)"],"19c")
+    equal(rows["Output value (x2)"],"38c")
+    equal(rows["Profit (before AH fees)"],"4c")
+    equal(rows["Profit (after 5% AH cut)"],"3c")
+end)
+
+test("loot slots, bags and recipe links preserve both prices and stale snapshot age",function()
+    local c,_,display=recipeFixture()
+    c.ns.data.sourceEpoch=NOW-10800
+    GetLootSlotLink=function(slot) if slot==2 then return "item:6325" end end
+    for _,info in ipairs({
+        {getterName="GetLootItem",getterArgs={2}},
+        {getterName="GetBagItem",getterArgs={0,1}},
+        {getterName="GetHyperlink",getterArgs={"item:6325"}},
+    }) do
+        GameTooltip.processingInfo=info
+        c:show(GameTooltip,display)
+        local rows=tooltipRows(GameTooltip)
+        equal(rows["Auction API (recipe)"],"5000c",info.getterName)
+        equal(rows["Crafted item (each)"],"101c")
+        equal(rows["Profit (after 5% AH cut)"],"62c")
+        equal(rows["API snapshot"],"3h 0m old")
+        GameTooltip:clear()
+    end
+end)
+
+test("unknown recipe buyout does not hide profit; missing inputs or output do",function()
+    local c,_,display=recipeFixture()
+    c.ns.data.prices[6325]=nil
+    c:show(GameTooltip,display)
+    local rows=tooltipRows(GameTooltip)
+    equal(rows["Auction API (recipe)"],"No auction data")
+    equal(rows["Profit (after 5% AH cut)"],"62c")
+    for _,id in ipairs({6291,6290}) do
+        GameTooltip:clear()
+        local saved=c.ns.data.prices[id]
+        c.ns.data.prices[id]=nil
+        c:show(GameTooltip,display)
+        rows=tooltipRows(GameTooltip)
+        equal(rows["Crafted item (each)"],id==6290 and "No auction data" or "101c")
+        equal(rows["Reagent cost"],id==6291 and "No auction data" or "34c")
+        equal(rows["Profit (before AH fees)"],"No auction data")
+        equal(rows["Profit (after 5% AH cut)"],"No auction data")
+        c.ns.data.prices[id]=saved
+    end
+end)
+
+test("recipe losses and unavailable quantities stay distinct from missing buyouts",function()
+    local c,schematic,display=recipeFixture()
+    c.ns.data.prices[6290]=35
+    c:show(GameTooltip,display)
+    local rows=tooltipRows(GameTooltip)
+    equal(rows["Profit (before AH fees)"],"1c")
+    equal(rows["Profit (after 5% AH cut)"],"0c")
+    GameTooltip:clear()
+    c.ns.data.prices[6290]=34
+    c:show(GameTooltip,display)
+    rows=tooltipRows(GameTooltip)
+    equal(rows["Profit (before AH fees)"],"0c")
+    equal(rows["Profit (after 5% AH cut)"],"|cffff6060-1c|r")
+    GameTooltip:clear()
+    schematic.reagentSlotSchematics[1].quantityRequired=nil
+    c:show(GameTooltip,display)
+    rows=tooltipRows(GameTooltip)
+    equal(rows["Reagent cost"],"Unavailable")
+    equal(rows["Profit (after 5% AH cut)"],"Unavailable")
+end)
+
+test("unavailable schematic still prices the mapped output, never a different open recipe",function()
+    local c=recipeFixture()
+    C_TradeSkillUI.GetRecipeSchematic=nil
+    ProfessionsFrame={CraftingPage={SchematicForm={
+        GetRecipeInfo=function() return {recipeID=9000} end,
+        GetTransaction=function() return {GetRecipeSchematic=function()
+            return {recipeID=9000,quantityMin=1,outputItemID=1001,reagentSlotSchematics={}}
+        end} end,
+    }}}
+    c:show(GameTooltip,{id=6325,hyperlink="item:6325"})
+    local rows=tooltipRows(GameTooltip)
+    equal(rows["Auction API (recipe)"],"5000c")
+    equal(rows["Crafted item (each)"],"101c")
+    equal(rows["Reagent cost"],"Unavailable")
+    equal(rows["Profit (before AH fees)"],"Unavailable")
+    equal(rows["Profit (after 5% AH cut)"],"Unavailable")
+end)
+
+test("ambiguous output quality never yields a guessed profit",function()
+    local c=recipeFixture()
+    C_TradeSkillUI.GetRecipeQualityItemIDs=function() return {6290,1001} end
+    c:show(GameTooltip,{id=6325,hyperlink="item:6325"})
+    local rows=tooltipRows(GameTooltip)
+    equal(rows["Auction API (recipe)"],"5000c")
+    equal(rows["Profit (before AH fees)"],"Unavailable")
+    equal(rows["Profit (after 5% AH cut)"],"Unavailable")
+end)
+
+test("expired and restricted rolls never substitute the embedded result or roll ID",function()
+    local c,_,display=recipeFixture()
+    for _,lookup in ipairs({
+        function() return nil end, function() error("expired roll") end,
+        function() return {secret=true} end,
+    }) do
+        GetLootRollItemLink=lookup
+        c:show(GameTooltip,display)
+        c:spell(GameTooltip,{id=7751,lines=display.lines})
+        for _,line in ipairs(GameTooltip.lines) do equal(line.right,"Item data unavailable") end
+        GameTooltip:clear()
+    end
+    GameTooltip.processingInfo.getterArgs={{secret=true}}
+    GetLootRollItemLink=function() return "item:6325" end
+    c:show(GameTooltip,display)
+    c:spell(GameTooltip,{id=7751,lines=display.lines})
+    equal(#GameTooltip.lines,0)
+end)
 
 test("action bar prices the live item and refreshes after a slot change",function()
     local c=boot({auctionator=true})

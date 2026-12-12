@@ -25,7 +25,9 @@ The generated `Data.lua` contains numeric data and fixed metadata, never credent
 
 `Data.lua` loads before `Tooltip.lua`. The `TooltipDataProcessor` item and spell callbacks append one Auction API row per tooltip, preserve Auctionator's rows, and skip inaccessible or forbidden contexts. Action slots resolve through `GetActionInfo`. A spell can supply an item through a matching recipe's output or an unambiguous nested item block. Slot, macro, and spell IDs are never used as item IDs. Ordinary spells with no item get no price row.
 
-Crafting values selected materials, fills unallocated required quantities with the cheapest priced eligible option, and marks missing inputs incomplete. A missing buyout shows **No auction data** on affected rows. Missing recipe details are reported separately. Recraft and salvage are not valued.
+Loot rolls and loot slots resolve the original link with `GetLootRollItemLink` and `GetLootSlotLink`. An embedded item link can point at a recipe's output. The recipe index at the end of `Tooltip.lua` maps teaching items to craft spells and, when available, output items. It is generated offline by `scripts/recipe_index.py` from the pinned Forever data in LibProfessionDB. No second addon or extra download is needed at runtime.
+
+The recipe tooltip uses the spell's live schematic without reading the open profession's selections. It quotes the recipe and the output independently. It uses required materials only and never subtracts the scroll as a recurring expense. The profession panel values selected materials. Both views fill unallocated required quantities with the cheapest priced eligible option and mark missing inputs incomplete. A missing buyout shows **No auction data** on affected rows. Missing recipe details are reported separately. Recraft and salvage are not valued.
 
 Output value is the unit buyout times the minimum yield. Before-fee profit subtracts reagent cost. After-fee profit also subtracts `floor(output value in copper / 20)`, based on [measured Alliance auction fees](https://wowfah.com/reports/wow-forever-auction-house-fees-measured). This assumes one successful sale. A refunded deposit has no net cost; expired or cancelled listings and rounding differences from split sales are excluded.
 
@@ -85,7 +87,7 @@ is still running after ten minutes, the helper records the timeout and leaves
 it alone rather than restoring files underneath it or starting a second app.
 
 The 0.4.0 and 0.4.1 clients download the installer and exit before they can
-ask for permission. For these upgrades, the 0.4.2 installer asks before
+ask for permission. For these upgrades, installers from 0.4.2 onward ask before
 replacing files. No is the default and a timeout does not grant permission.
 The old helper can report a declined update as a failure and retry after
 the 24-hour cooldown.
