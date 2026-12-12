@@ -33,6 +33,7 @@ and license information.
    start.cmd
 
 Leave the CMD window open while you want it to run. Press Ctrl+C to stop.
+Press U in that window to check GitHub for updates without restarting.
 Run setup.cmd again if you need to replace the saved credentials.
 
 COMMANDS
@@ -151,13 +152,18 @@ Observed snapshot cadence (independent tracker):
 
 SOFTWARE UPDATES
 
+In 0.4.5 or later, focus the monitor's CMD window and press U or u. No
+Enter needed. CMD tells you if you're up to date. Repeated presses won't
+start a second check while one is running. You can check even with automatic
+checks off, and the shortcut leaves that setting unchanged.
+
 Installed copies check GitHub for stable releases at startup when due and
 every six hours while running. From 0.4.2 onward, Windows asks before
 downloading each update. Auction checks continue every minute while you decide.
 
   Yes      Download and verify the installer, then update the app and addon
            after the current auction check finishes. The console reopens.
-  No       Skip this version in background checks. Use update.cmd to reconsider.
+  No       Skip this version in background checks. Press U to reconsider.
   Cancel   Ask again at the next check. Closing the prompt does the same.
 
 App settings, API credentials, history, and saved WoW paths remain.
@@ -172,6 +178,8 @@ Stop the monitor before changing settings or running a manual installation:
   start.cmd --auto-update status   Show the saved setting
   start.cmd --version              Show the application version
 
+On 0.4.2 through 0.4.4, accept the update prompt or stop the monitor and
+run update.cmd to get the shortcut.
 Versions 0.4.0 and 0.4.1 download setup and pause the monitor before setup
 asks to replace files. Version 0.3.0 needs a manual installation to get the
 updater. No GitHub account or extra API key is needed. See SETUP-README.txt

@@ -81,7 +81,7 @@ def ask_update(current_version, version):
         "Download and install Forever AH Monitor and its WoW addon?\n\n"
         f"Installed: {current_version}     Available: {version}\n\n"
         "Yes: Update both and restart the monitor. Type /reload in WoW afterwards.\n"
-        "No: Skip this version. You can still run update.cmd later.\n"
+        "No: Skip this version. Press U in the monitor to reconsider.\n"
         "Cancel: Ask again at the next scheduled check."
     )
     MB_YESNOCANCEL, MB_ICONINFORMATION, MB_DEFBUTTON2 = 0x03, 0x40, 0x100
@@ -395,7 +395,7 @@ class UpdateManager:
                 del self.state["skipped_version"]
             self._save_state()
             if decision is False:
-                self.logger.info("UPDATE | Version %s skipped. Run update.cmd to reconsider.", version)
+                self.logger.info("UPDATE | Version %s skipped. Press U in the monitor to reconsider.", version)
             else:
                 self.logger.info("UPDATE | Version %s postponed. No update was installed.", version)
             return False
@@ -458,24 +458,34 @@ class UpdateManager:
         except (ValueError, KeyError, TypeError, AttributeError):
             raise UpdateError("The previous update result is invalid; automatic installation skipped.") from None
 
-    def _background_check(self):
-        result = self.check_now(force=False)
+    def _background_check(self, force):
+        if force:
+            self.logger.info("UPDATE | Checking GitHub for updates (installed: %s)...", self.current_version)
+        result = self.check_now(force=force)
         with self._lock:
-            if not self._closed and self.state["enabled"] and isinstance(result, UpdateInfo):
+            if self._closed:
+                return
+            if isinstance(result, UpdateInfo) and (force or self.state["enabled"]):
                 self._pending = result
+            elif force and not self.last_error and not self.deferred:
+                self.logger.info("UPDATE | Version %s is up to date.", self.current_version)
 
-    def poll(self):
+    def poll(self, *, force=False):
+        """Return an approved update or start a single scheduled or user-requested check."""
         with self._lock:
-            if self._closed or not self.state["enabled"]:
+            if self._closed:
                 return None
             if self._pending is not None:
                 ready, self._pending = self._pending, None
                 return ready
             if self._thread is not None and self._thread.is_alive():
+                if force:
+                    self.logger.info("UPDATE | An update check is already in progress.")
                 return None
-            if time.time() < self.state["next_check_at"]:
+            if not force and (not self.state["enabled"] or time.time() < self.state["next_check_at"]):
                 return None
-            self._thread = threading.Thread(target=self._background_check, name="ForeverAH-update-check", daemon=True)
+            self._thread = threading.Thread(target=self._background_check, args=(force,),
+                                            name="ForeverAH-update-check", daemon=True)
             # Set an in-memory deadline before scheduling so repeated poll calls
             # cannot start duplicate checks before the worker gets CPU time.
             self.state["next_check_at"] = time.time() + CHECK_INTERVAL

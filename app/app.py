@@ -583,6 +583,39 @@ def show_status(data_dir):
     print("The recorded next time is a schedule, not proof that the monitor is currently running.")
 
 
+def update_shortcut():
+    """Return a nonblocking U-key reader only for an interactive Windows console."""
+    if os.name != "nt" or sys.stdin is None or not sys.stdin.isatty():
+        return None
+    import msvcrt
+
+    last_press = None
+
+    def pressed():
+        nonlocal last_press
+        requested = False
+        try:
+            for _ in range(64):
+                if not msvcrt.kbhit():
+                    break
+                key = msvcrt.getwch()
+                if key in ("\x00", "\xe0"):
+                    if msvcrt.kbhit():
+                        msvcrt.getwch()
+                elif key in ("u", "U"):
+                    requested = True
+        except OSError:
+            return False
+        if not requested:
+            return False
+        now = time.monotonic()
+        repeated = last_press is not None and now - last_press < 1.0
+        last_press = now
+        return not repeated
+
+    return pressed
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="WoW Forever EU PvP Alliance AH monitor (house 110).")
     mode = parser.add_mutually_exclusive_group()
@@ -663,10 +696,14 @@ def main(argv=None):
             logger.info("START | checks every 60 seconds | timestamps use Windows local time with UTC offset | Ctrl+C stops")
             from windows_alert import PriceNotifier
             notifier = PriceNotifier()
+            check_key = None
             if not args.once and installed_app(APP_DIR):
                 updates = UpdateManager(APP_DIR, APP_VERSION, logger)
                 report_result(APP_DIR, logger, notifier)
                 logger.info("UPDATE | Automatic update checks %s (every 6 hours). Downloads and installs require your approval.", "ON" if updates.enabled else "OFF")
+                check_key = update_shortcut()
+                if check_key:
+                    logger.info("KEYS | U: Check GitHub for updates now (no Enter) | Ctrl+C: Stop")
                 updates.poll()
             monitor = Monitor(ApiClient(client_id, secret), args.data_dir, logger, load_addon_destination(), notifier)
             if monitor.previous:
@@ -680,16 +717,16 @@ def main(argv=None):
                 deadline = time.monotonic() + result["interval_seconds"]
                 while time.monotonic() < deadline:
                     if updates is not None:
-                        ready = updates.poll()
+                        ready = updates.poll(force=check_key is not None and check_key())
                         if ready is not None:
                             try:
                                 handoff(APP_DIR, ready, load_addon_destination(), args.data_dir)
                             except (UpdateError, MonitorError, OSError):
-                                logger.warning("UPDATE | Could not hand off installation. Monitoring continues; run update.cmd to retry.")
+                                logger.warning("UPDATE | Could not hand off installation. Monitoring continues; press U to retry.")
                             else:
                                 logger.info("UPDATE | Installing %s; the monitor will restart automatically.", ready.version)
                                 return UPDATE_EXIT
-                    time.sleep(min(1.0, max(0, deadline - time.monotonic())))
+                    time.sleep(min(0.25 if check_key else 1.0, max(0, deadline - time.monotonic())))
     except KeyboardInterrupt:
         print("\nStopped. Saved snapshots are kept for the next start.")
         return 0

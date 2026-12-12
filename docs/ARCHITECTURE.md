@@ -66,9 +66,14 @@ Starting with 0.4.2, only an explicit **Yes** authorizes downloading and
 installing the offered version. **No** skips that version in background checks;
 **Cancel** or closing the prompt defers the decision until the next check.
 Settings, the skipped version and deadlines persist in `updates/state.json`;
-server backoff and failed-install cooldowns prevent retry loops. The manual
-`update.cmd` path asks again even for a skipped version. The `--check-update`
-command checks metadata without prompting or downloading the installer.
+server backoff and failed-install cooldowns prevent retry loops.
+
+The installed monitor accepts **U** or **u** in its CMD window without Enter.
+It uses the same background worker as scheduled checks and never launches
+a second check while one is running. Like `update.cmd`, the shortcut can
+ask again about a skipped release and works without enabling automatic
+checks. The `--check-update` command checks metadata without prompting or
+downloading the installer.
 
 Only marked Windows installations can apply updates. `update_handoff.py` copies the
 helper outside the app, sends a JSON request, and waits for a validation

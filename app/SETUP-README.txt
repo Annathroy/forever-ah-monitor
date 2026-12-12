@@ -43,6 +43,7 @@ If credentials are already configured in this same app folder, skip this step.
 Use the Forever AH Monitor desktop/Start menu shortcut, or start.cmd.
 Leave its CMD window open. It fetches immediately and waits 60 seconds between
 checks, unless Blizzard requests a longer retry delay. Press Ctrl+C to stop.
+Press U in this window to check for software updates without restarting.
 
 Every check has a timestamp in CMD. Only changed auction data updates the
 saved snapshots, change log, and addon export. Windows alerts ask you to
@@ -90,6 +91,11 @@ Never delete the whole WoW Interface\AddOns directory to remove this addon.
 
 SOFTWARE UPDATES
 
+  To check now, focus the monitor's CMD window and press U or u without
+  Enter. CMD tells you if you're up to date. Pressing U during a check
+  won't start a duplicate. It also works when automatic checks are off
+  and leaves that setting unchanged.
+
   The running app checks GitHub for stable releases every six hours. No extra
   API key or GitHub account is needed. From 0.4.2 onward, Windows asks before
   downloading an update. Auction checks continue while you decide.
@@ -97,12 +103,15 @@ SOFTWARE UPDATES
   Yes: download and verify the installer, update both app and addon in the
   saved folders, then restart the monitor. Use /reload in WoW after the
   update notice. A release adding addon files may require a full WoW restart.
-  No: skip this version in background checks.
+  No: skip this version in background checks. Press U to reconsider.
   Cancel or close the prompt: ask again at the next check.
 
-  To reconsider, stop the monitor and run update.cmd. To check only, run
-  start.cmd --check-update from CMD. To disable background software checks,
+  To check only, run start.cmd --check-update from CMD.
+  To disable background software checks,
   stop the monitor and run start.cmd --auto-update off; use on to re-enable.
+
+  Upgrading from 0.4.2 through 0.4.4: accept the existing update prompt
+  or stop the monitor and run update.cmd. The U shortcut starts in 0.4.5.
 
   Upgrading from 0.4.0 or 0.4.1: those versions download setup and pause the
   monitor first. Setup then asks before replacing files. No is the default.
@@ -118,7 +127,7 @@ TROUBLESHOOTING
   addon code, then tries to restart. Open start.cmd if it did not reopen.
   Check updates/result.json and the temporary ForeverAH-Update folder's
   install.log. Background checks wait 24 hours before offering the same failed
-  version again. Run update.cmd to retry sooner or rerun the latest installer.
+  version again. Press U to retry sooner or rerun the latest installer.
 
   No prices: finish setup.cmd, start.cmd, wait for an ADDON export message,
   then /reload. A freshly installed addon has no data until the first fetch.

@@ -37,10 +37,14 @@ See the [complete setup guide](app/SETUP-README.txt), [app reference](app/README
 
 ## Software updates
 
+**Press U in the running monitor's CMD window** to check GitHub now. Uppercase or lowercase works without Enter. CMD tells you if you're up to date. A check already in progress won't be duplicated. The shortcut works even with automatic checks off and leaves that setting unchanged.
+
+The shortcut requires 0.4.5 or later. On 0.4.2–0.4.4, accept the existing Windows update prompt, or stop the monitor and run `update.cmd` to get it sooner.
+
 **Starting with 0.4.2, you decide whether to install each release.** The installed app checks GitHub when due at startup, then every six hours in the background. Auction checks continue every minute while the Windows prompt is open.
 
 - **Yes** downloads the installer and verifies its SHA-256 checksum and GitHub asset digest when available. After the current auction check finishes, the monitor closes, updates the app and addon in the saved folders, and restarts. Settings and auction history stay in place. Type `/reload` in WoW after the notification. A future release that adds addon files may require a WoW restart.
-- **No** skips that version in background checks. To reconsider, stop the monitor and run `update.cmd`. A newer release gets its own prompt.
+- **No** skips that version in background checks. Press **U** to reconsider. A newer release gets its own prompt.
 - **Cancel** or closing the prompt defers the decision until the next check.
 
 **Upgrading from 0.4.0 or 0.4.1:** These versions download the installer and pause the monitor first. Setup then asks before replacing files. The default is **No**. If you decline or the prompt times out, the old updater may report a failed update and ask again after 24 hours.
@@ -60,7 +64,7 @@ From CMD in the installed app folder:
 | `start.cmd --auto-update status` | Show the saved setting |
 | `start.cmd --version` | Show the app version |
 
-Network failures leave monitoring running. Failed installations restore backed-up app/runtime and owned addon code, then try to restart the monitor. Background checks wait 24 hours before offering the same failed version again; `update.cmd` lets you retry sooner. Details are in `updates/result.json` and the temporary update folder's `install.log`. If Windows prevents restarting, open `start.cmd` or rerun the latest installer. Updates require write access to the existing folders and do not request administrator privileges.
+Network failures leave monitoring running. Failed installations restore backed-up app/runtime and owned addon code, then try to restart the monitor. Background checks wait 24 hours before offering the same failed version again; press **U** to retry sooner. Details are in `updates/result.json` and the temporary update folder's `install.log`. If Windows prevents restarting, open `start.cmd` or rerun the latest installer. Updates require write access to the existing folders and do not request administrator privileges.
 
 ## Price meaning and limits
 

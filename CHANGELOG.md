@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.5 — 2026-12-12
+
+- Press **U** in the running monitor to check GitHub immediately, even for a skipped release or with automatic checks off. Auction checks continue while you decide whether to update.
+
 ## 0.4.4 — 2026-12-12
 
 - Remove auction prices and missing-data warnings from spells without an identified item output. Reagents mentioned by a spell no longer count as its product.

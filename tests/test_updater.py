@@ -38,6 +38,32 @@ def release_document(version="0.5.0"):
             "draft": False, "prerelease": False, "assets": assets}, payload, checksum
 
 
+class ConsoleShortcutTests(unittest.TestCase):
+    def test_only_u_requests_a_check_and_repeats_are_coalesced(self):
+        keys = []
+        console = Mock()
+        console.kbhit.side_effect = lambda: bool(keys)
+        console.getwch.side_effect = lambda: keys.pop(0)
+        with patch.object(app.os, "name", "nt"), patch.object(app.sys, "stdin") as stdin, \
+             patch.dict(sys.modules, {"msvcrt": console}):
+            stdin.isatty.return_value = False
+            self.assertIsNone(app.update_shortcut())
+            stdin.isatty.return_value = True
+            pressed = app.update_shortcut()
+        with patch.object(app.time, "monotonic", side_effect=[10, 10.25, 12]):
+            keys.extend(["\x00", "U", "\xe0", "u", "x", "\r"])
+            self.assertFalse(pressed())
+            keys.extend(["u", "u", "U"])
+            self.assertTrue(pressed())
+            keys.append("u")
+            self.assertFalse(pressed())
+            keys.append("U")
+            self.assertTrue(pressed())
+            self.assertFalse(pressed())
+        console.kbhit.side_effect = OSError("console detached")
+        self.assertFalse(pressed())
+
+
 class ReleaseTests(unittest.TestCase):
     def test_native_question_defaults_to_no_and_only_yes_approves(self):
         with patch.object(u.ctypes, "WinDLL", create=True) as dll:
@@ -286,6 +312,56 @@ class StagingTests(unittest.TestCase):
         self.assertIsNone(manager.poll())
         self.assertEqual(self.client.latest.call_count, 1)
 
+    def test_shortcut_reconsiders_skipped_version_without_enabling_auto_checks(self):
+        manager = self.manager()
+        manager.set_enabled(False)
+        self.prompt.side_effect = [False, True]
+        for _ in range(2):
+            self.assertIsNone(manager.poll(force=True))
+            manager._thread.join(2)
+            self.assertFalse(manager._thread.is_alive())
+            if self.prompt.call_count == 1:
+                self.client.fetch.assert_not_called()
+                self.assertIsNone(manager.poll())
+                self.assertEqual(self.manager().state["skipped_version"], self.release.version)
+        self.assertEqual(self.prompt.call_count, 2)
+        self.assertEqual(manager.poll().approved_version, self.release.version)
+        self.assertIsNone(manager.poll())
+        self.assertFalse(self.manager().enabled)
+        self.assertEqual(self.client.latest.call_count, 2)
+
+    def test_shortcut_is_async_and_does_not_duplicate_a_pending_prompt(self):
+        manager = self.manager()
+        manager.state["next_check_at"] = time.time() + 18000
+        entered, finish = threading.Event(), threading.Event()
+        def wait_for_user(*args):
+            entered.set()
+            finish.wait(3)
+            return None
+        self.prompt.side_effect = wait_for_user
+        self.addCleanup(finish.set)
+        self.assertIsNone(manager.poll(force=True))
+        self.assertTrue(entered.wait(1))
+        self.assertIsNone(manager.poll(force=True))
+        self.assertIsNone(manager.poll())
+        finish.set()
+        manager._thread.join(2)
+        self.prompt.assert_called_once()
+        self.client.latest.assert_called_once()
+        self.client.fetch.assert_not_called()
+        self.assertTrue(manager.deferred)
+        self.assertNotIn("up to date", str(manager.logger.info.call_args_list))
+        self.assertIsNone(manager.poll())
+
+    def test_shortcut_reports_current_version_when_no_release_is_newer(self):
+        manager = self.manager()
+        self.client.latest.return_value = None
+        manager.poll(force=True)
+        manager._thread.join(2)
+        manager.logger.info.assert_any_call("UPDATE | Version %s is up to date.", APP_VERSION)
+        self.prompt.assert_not_called()
+        self.client.fetch.assert_not_called()
+
     def test_close_discards_pending_installer(self):
         manager = self.manager()
         manager._pending = u.prepare_update(self.root, self.release, self.client)
@@ -350,8 +426,10 @@ class StagingTests(unittest.TestCase):
              patch.object(app, "installed_app", return_value=True), patch.object(app, "UpdateManager", return_value=manager), \
              patch.object(app, "load_addon_destination", return_value=self.root / "addon"), \
              patch.object(app, "Monitor", return_value=monitor), patch("windows_alert.PriceNotifier"), \
+             patch.object(app, "update_shortcut", return_value=lambda: True), \
              patch.object(app, "handoff", side_effect=lambda *args: order.append("handoff")), redirect_stdout(StringIO()):
             self.assertEqual(app.main([]), handoff.UPDATE_EXIT)
+        manager.poll.assert_called_with(force=True)
         self.assertEqual(order, ["finished auction check", "handoff"])
         manager.close.assert_called_once()
         # Both locks were released so the helper/restarted app can acquire them.
