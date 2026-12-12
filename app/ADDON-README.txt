@@ -4,13 +4,13 @@ Target: WoW Forever 1.60.1 / EU / PvP / Alliance / Auction House 110.
 
 WHAT YOU WILL SEE
 
-Keep Auctionator enabled. Forever AH preserves its Vendor and Auction rows
-and adds a yellow "Auction API" row with white prices and WoW's coin icons.
+Forever AH adds a yellow "Auction API" row with prices and coin icons.
+Auctionator is optional. Its Vendor and Auction rows stay in place.
 If Auctionator is not loaded, Forever AH also adds a Vendor row when the
 client already has the item's vendor sell price cached.
 
 Auction API is the lowest positive buyout per individual item in Blizzard's
-latest downloaded snapshot. It is an asking price, not a completed-sale price.
+snapshot loaded at login or /reload. It is the seller's asking price.
 Listings use buyout divided by quantity; commodities already have unit prices.
 Bid-only listings do not supply a buyout. Fractional copper is rounded up.
 Exact duplicate API rows are ignored; distinct records sharing an auction ID
@@ -35,14 +35,15 @@ SETUP AND UPDATES
    You only need install-addon.cmd to reconnect or change the saved location:
    install-addon.cmd "D:\Games\World of Warcraft\_forever_\Interface\AddOns"
    Without a saved path it tries the standard Program Files (x86) installation.
-2. Restart the monitor with start.cmd after connecting the addon for the first
-   time, so it picks up addon.json. Keep its CMD window open.
+2. Open start.cmd after connecting the addon. If the monitor was already
+   running, restart it. You can hide its window from the system tray.
 3. If WoW was already running when the new addon folder was installed, restart
    WoW once if Forever AH is missing from the AddOns list. Enable Forever AH.
 4. Hover an item in your bags, bank, or a clicked chat item link.
 5. After the CMD app writes newer prices, use /reload in game to load them.
    The app checks every minute and gives a Windows alert after a changed
-   export succeeds. Unchanged checks leave Data.lua untouched.
+   export succeeds. The app retries failed exports on the next successful
+   check, even if the auction data has stayed the same.
 
 /fah          Shows loaded item count, source age, and the fixed market target.
 /fah reload   Requests a UI reload outside combat, equivalent to /reload.
@@ -74,7 +75,7 @@ batch. Profit is per craft and excludes the one-time cost of the recipe.
 If WoW doesn't provide a usable schematic, you can still see the known
 prices, but missing craft estimates show Unavailable.
 
-Reagent and crafted-result item tooltips now show Auction API prices too.
+Reagent and crafted-result tooltips also show Auction API prices.
 The recipe/spell ID is resolved to the actual reagent or output item; recipe
 IDs are not used as item IDs. Ambiguous reagent qualities require a known
 displayed item rather than assuming the first quality.
@@ -129,8 +130,7 @@ RESEARCH SOURCES
 Player measurements of Alliance auction fees:
 https://wowfah.com/reports/wow-forever-auction-house-fees-measured
 
-The installed Auctionator v359 supports interface 16001 and uses modern
-tooltip callbacks, C_Item.GetItemInfo and native-style money formatting.
+Compatibility was checked with Auctionator v359 on interface 16001.
 Forever client UI source (build 71309; local client was 71346 during research):
 https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua
 

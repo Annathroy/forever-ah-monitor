@@ -3,8 +3,8 @@ WoW Forever / Europe / PvP / Alliance
 
 This Windows command-line app checks Blizzard's Auction House snapshots. Each
 check shows a timestamp, whether auction data changed, and the next check time.
-Checks run every minute. Only new auction versions are written to monitor.log,
-the saved snapshots, and the addon's price file. status.json records each check.
+The app saves new snapshots when auctions change. It logs new snapshots and
+completed exports in monitor.log. Each check updates status.json.
 Its Forever AH companion addon displays those prices in item tooltips after
 login or /reload. These are published API snapshots, not live AH prices.
 
@@ -15,7 +15,7 @@ entire folder together, including runtime/. RUNTIME.txt records its source
 and license information.
 
 1. Sign in with your Battle.net account at:
-   https://develop.battle.net/access/clients
+   https://community.developer.battle.net/access/clients
 2. Create an API client. Give it a name such as Forever AH Monitor. If the form
    requires a redirect URL, use http://localhost:8080. This app uses client-credentials
    authentication, so it does not use a browser callback.
@@ -75,10 +75,9 @@ Restart WoW once if the new addon does not appear in the AddOns list. Enable
 Forever AH, then log in. After later exports, use /reload to load new prices.
 Use /fah in game to see the loaded data's age and target (EU PvP Alliance).
 Keep the monitor running, visible or hidden, to download and export new data.
-After changed prices are successfully exported, a Windows notification asks you
-to type /reload in WoW. Unchanged checks do not send notifications. Windows
-notification settings, Do Not Disturb, or full-screen mode can hide alerts;
-the timestamped ADDON message in CMD also confirms when an export is ready.
+When the app writes new addon data, a Windows notification asks you to
+type /reload in WoW. Windows notification settings, Do Not Disturb or
+full-screen mode can hide alerts. Look for the ADDON message in CMD.
 The in-game reminder remains time-based because normal addon APIs cannot read
 the companion's changed price file until login/reload.
 
@@ -88,15 +87,14 @@ The app checks immediately when started.
 
    First successful fetch: save a baseline; next check in 1 minute.
    Changed auction data:   save/export the new version; next in 1 minute.
-   Unchanged auction data:  keep existing files; next check in 1 minute.
+   Unchanged auction data:  keep the snapshot and retry any failed export.
    Failed check:           keep the previous good snapshot; retry in 1 minute.
    Server-requested delay: honor Blizzard's Retry-After if longer than 1 minute.
 
 The wait begins after each check finishes; API requests can take additional
-time. Unchanged checks and errors are shown in CMD and status.json, without
-appending to monitor.log. An export that fails is retried on the next successful
-check even if the API data is unchanged. Windows alerts follow successful new
-exports, so a failed download or export never claims new prices are ready.
+time. A check with no changes or completed exports adds nothing to monitor.log.
+Windows alerts follow successful new exports. The app retries failed exports
+on the next successful check, even if the API data is unchanged.
 
 All actual auction-record changes count, including listing, price, quantity,
 or time-left changes. Reordering records or changing response metadata alone
@@ -151,7 +149,7 @@ fix it; the app keeps the previous good snapshot and retries after 1 minute
 
 Blizzard's OAuth example and developer setup:
    https://github.com/Blizzard/oauth-client-sample
-   https://develop.battle.net/access/clients
+   https://community.developer.battle.net/access/clients
 
 Forever house mapping (community report, November 26, 2026):
    https://us.forums.blizzard.com/en/blizzard/t/wow-forever-auction-api-what-do-the-5-sets-of-auction-house/60822
@@ -178,14 +176,11 @@ downloading each update. Auction checks continue every minute while you decide.
   No       Skip this version in background checks. Press U to reconsider.
   Cancel   Ask again at the next check. Closing the prompt does the same.
 
-Starting with 0.4.6, the update prompt and tray menu use each display's
-Windows scaling. This change takes effect after the upgrade.
-
 App settings, API credentials, history, and saved WoW paths remain.
 Use /reload after the Windows update notice. A future addon adding files may
 need a full WoW restart. The source checkout never overwrites itself.
 
-Stop the monitor before changing settings or running a manual installation:
+Stop the monitor before running update.cmd or changing the saved setting.
   update.cmd                       Check now and ask before installing
   start.cmd --check-update         Check only (no installer download)
   start.cmd --auto-update off      Disable background software checks

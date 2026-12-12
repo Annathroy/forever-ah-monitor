@@ -13,7 +13,7 @@ Both feeds must succeed and validate before a new snapshot is committed. Conditi
 
 The fingerprint covers canonicalized auction records. Exact duplicate records are removed; different records sharing an auction ID are retained. Response ordering, ETags, and Last-Modified metadata are not auction changes.
 
-`data/latest.json` is the latest different snapshot, `previous.json` the preceding different snapshot. Unchanged probes update only `status.json` and the console. The persistent log records new snapshot/change summaries and completed exports.
+`data/latest.json` holds the most recent distinct snapshot and `previous.json` holds the one before it. Every check updates `status.json` and the console. The persistent log records new snapshots, changes and completed exports, including successful retries when auction data is unchanged.
 
 ## Windows tray and dialogs
 
@@ -25,7 +25,7 @@ The tray menu and update prompt request per-monitor DPI awareness on their respe
 
 `price_export.py` calculates minimum unit buyouts using exact fractions, rounding the final minimum up to a whole copper. Listings divide buyout by stack size; commodities use unit price. Bid-only and zero-price rows do not supply a buyout. Item variants are flagged when pooled under a base item ID.
 
-The generated `Data.lua` contains numeric data and fixed metadata, never credentials or executable API strings. Writes use temporary files and atomic replacement. An unchanged committed snapshot produces identical bytes and does not rewrite the file. Failed exports are retried after the next successful probe.
+The generated `Data.lua` contains numeric data and fixed metadata. It excludes credentials and executable API strings. Writes use temporary files and atomic replacement. The monitor skips the write when the existing file matches the export. It retries failed exports after the next successful check.
 
 ## Addon
 
