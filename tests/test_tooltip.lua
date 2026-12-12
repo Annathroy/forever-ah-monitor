@@ -52,11 +52,15 @@ local function boot(options)
     _G.ItemRefTooltip = newTooltip("ItemRefTooltip")
     _G.ShoppingTooltip1 = newTooltip("ShoppingTooltip1")
     _G.ShoppingTooltip2 = newTooltip("ShoppingTooltip2")
-    _G.Enum = {TooltipDataType={Item=0}}
-    local callbacks={}
+    _G.Enum = {TooltipDataType={Item=0,Spell=1},TooltipDataLineType={NestedBlock=19}}
+    local callbacks,spellCallbacks={},{}
     _G.TooltipDataProcessor={AddTooltipPostCall=function(kind,fn)
-        equal(kind,Enum.TooltipDataType.Item,"only item tooltips registered")
-        callbacks[#callbacks+1]=fn
+        if kind==Enum.TooltipDataType.Item then
+            callbacks[#callbacks+1]=fn
+        else
+            equal(kind,Enum.TooltipDataType.Spell,"unexpected tooltip type")
+            spellCallbacks[#spellCallbacks+1]=fn
+        end
     end}
     _G.GetMoneyString=function(copper) return tostring(copper).."c" end
     _G.GetServerTime=function() return NOW end
@@ -92,6 +96,10 @@ local function boot(options)
     end
     _G.C_TooltipInfo={}
     _G.C_TradeSkillUI={}
+    _G.C_SpellBook={}
+    _G.GetActionInfo=nil
+    _G.GetMacroItem=nil
+    _G.GetMacroSpell=nil
     _G.ProfessionsFrame=nil
     _G.C_Timer={After=function(_,fn) fn() end}
     _G.DEFAULT_CHAT_FRAME={AddMessage=function() end}
@@ -114,17 +122,21 @@ local function boot(options)
         if frame.OnEvent and frame.events.ADDON_LOADED then frame:OnEvent("ADDON_LOADED","ForeverAH") end
         if frame.OnEvent and frame.events.PLAYER_LOGIN then frame:OnEvent("PLAYER_LOGIN") end
     end
-    local context={ns=ns, callbacks=callbacks, vendorRequests=vendorRequests}
+    local context={ns=ns, callbacks=callbacks, spellCallbacks=spellCallbacks, vendorRequests=vendorRequests}
     function context:reloadCount() return reloads end
     function context:show(tooltip,data)
         for _,fn in ipairs(callbacks) do fn(tooltip,data or {id=1001,type=Enum.TooltipDataType.Item}) end
     end
+    function context:spell(tooltip,data)
+        for _,fn in ipairs(spellCallbacks) do fn(tooltip,data or {id=1001,type=Enum.TooltipDataType.Spell}) end
+    end
     return context
 end
 
-test("registers exactly one modern item callback",function()
+test("registers exactly one callback each for items and spells",function()
     local c=boot({auctionator=true})
     equal(#c.callbacks,1)
+    equal(#c.spellCallbacks,1)
 end)
 
 test("preserves Auctionator rows and appends one yellow native-money API row",function()
@@ -182,17 +194,17 @@ test("chat-link tooltip uses independent clear state",function()
     equal(#ItemRefTooltip.lines,1)
 end)
 
-test("unknown item uses no-buyout label rather than zero",function()
+test("unknown item says no auction data rather than zero",function()
     local c=boot({auctionator=true})
     c:show(GameTooltip,{id=99999})
-    equal(GameTooltip.lines[1].right,"No buyout data")
+    equal(GameTooltip.lines[1].right,"No auction data")
     equal(#GameTooltip.lines,1)
 end)
 
 test("missing data is explicit and safe",function()
     local c=boot({auctionator=true,noData=true})
     c:show(GameTooltip)
-    equal(GameTooltip.lines[1].right,"No buyout data")
+    equal(GameTooltip.lines[1].right,"No auction data")
     equal(GameTooltip.lines[2].left,"API data")
     expect(GameTooltip.lines[2].right:match("Source time unavailable"))
 end)
@@ -224,7 +236,7 @@ test("wrong target dataset does not emit a price",function()
     local data=defaultData(); data.house=111
     local c=boot({auctionator=true,data=data})
     c:show(GameTooltip)
-    equal(GameTooltip.lines[1].right,"No buyout data")
+    equal(GameTooltip.lines[1].right,"No auction data")
 end)
 
 test("does not alter forbidden or comparison tooltips",function()
@@ -315,6 +327,147 @@ test("unknown, appended and exclude-lines contexts are skipped",function()
     end
 end)
 
+local function nestedItem(id)
+    return {type=Enum.TooltipDataLineType.NestedBlock,tooltipType=Enum.TooltipDataType.Item,tooltipID=id}
+end
+
+test("action bar prices the live item and refreshes after a slot change",function()
+    local c=boot({auctionator=true})
+    local current=1002
+    GetActionInfo=function(slot) if slot==12 then return "item",current end end
+    GameTooltip.processingInfo={getterName="GetAction",getterArgs={12}}
+    c:show(GameTooltip,{id=1001,hyperlink="item:1001"})
+    c:show(GameTooltip)
+    equal(#GameTooltip.lines,1)
+    equal(GameTooltip.lines[1].left,"Auction API")
+    equal(GameTooltip.lines[1].right,"98765c")
+    GameTooltip:clear()
+    current=99999
+    c:show(GameTooltip)
+    equal(GameTooltip.lines[1].right,"No auction data")
+end)
+
+test("empty, restricted and unsupported action slots never use stale tooltip IDs",function()
+    local c=boot()
+    for _,action in ipairs({
+        function() return nil end,
+        function() error("unavailable") end,
+        function() return "item",{secret=true} end,
+        function() return {secret=true},1001 end,
+        function() return "equipmentset",1001 end,
+    }) do
+        GetActionInfo=action
+        GameTooltip.processingInfo={getterName="GetAction",getterArgs={1001}}
+        c:show(GameTooltip)
+        c:spell(GameTooltip,{id=1001,lines={nestedItem(1003)}})
+        equal(#GameTooltip.lines,0)
+    end
+    GetActionInfo=function() return "item",1001 end
+    GameTooltip.processingInfo={getterName="GetAction",getterArgs={{secret=true}}}
+    c:show(GameTooltip)
+    equal(#GameTooltip.lines,0)
+    equal(#c.vendorRequests,0)
+end)
+
+test("item macros use the macro item link rather than the macro ID",function()
+    local c=boot()
+    GetActionInfo=function() return "macro",1001 end
+    GetMacroItem=function(id) if id==1001 then return "Potion","item:1002:0" end end
+    GameTooltip.processingInfo={getterName="GetAction",getterArgs={4}}
+    c:show(GameTooltip)
+    equal(c.vendorRequests[1],"item:1002:0")
+    equal(GameTooltip.lines[2].right,"98765c")
+end)
+
+test("recipe spells on action bars price only the resulting item",function()
+    local c=boot()
+    GameTooltip.processingInfo={getterName="GetAction",getterArgs={12}}
+    GetActionInfo=function(slot) if slot==12 then return "spell",1001 end end
+    C_TradeSkillUI.GetRecipeInfo=function(id) if id==1001 then return {recipeID=id} end end
+    C_TradeSkillUI.GetRecipeOutputItemData=function() return {itemID=1003} end
+    c:spell(GameTooltip,{id=1002})
+    c:spell(GameTooltip)
+    equal(#GameTooltip.lines,1)
+    equal(GameTooltip.lines[1].left,"Auction API")
+    equal(GameTooltip.lines[1].right,"500c")
+    equal(#c.vendorRequests,0)
+    GameTooltip:clear()
+    C_TradeSkillUI.GetRecipeOutputItemData=function() return {hyperlink="item:99999"} end
+    c:spell(GameTooltip)
+    equal(GameTooltip.lines[1].right,"No auction data")
+    GameTooltip:clear()
+    C_TradeSkillUI.GetRecipeOutputItemData=nil
+    c:spell(GameTooltip)
+    equal(GameTooltip.lines[1].right,"Output item unavailable")
+end)
+
+test("macro, linked and spellbook spells identify the same recipe",function()
+    local c=boot()
+    GetActionInfo=function() return "macro",1001 end
+    GetMacroSpell=function(id) if id==1001 then return 9000 end end
+    C_SpellBook.GetSpellBookItemInfo=function(index,bank)
+        if index==5 and bank==0 then return {spellID=9000} end
+    end
+    C_TradeSkillUI.GetRecipeInfo=function(id) if id==9000 then return {recipeID=id} end end
+    C_TradeSkillUI.GetRecipeOutputItemData=function() return {hyperlink="item:1002"} end
+    for _,info in ipairs({
+        {getterName="GetAction",getterArgs={2}},
+        {getterName="GetSpellBookItem",getterArgs={5,0}},
+        {getterName="GetSpellByID",getterArgs={9000}},
+        {getterName="GetHyperlink",getterArgs={"|Hspell:9000|h[Create]|h"}},
+    }) do
+        GameTooltip.processingInfo=info
+        c:spell(GameTooltip)
+        equal(GameTooltip.lines[1].right,"98765c",info.getterName)
+        GameTooltip:clear()
+    end
+end)
+
+test("a single displayed item can identify a spell output without profession data",function()
+    local c=boot()
+    GetActionInfo=function() return "spell",1001 end
+    GameTooltip.processingInfo={getterName="GetAction",getterArgs={3}}
+    c:spell(GameTooltip,{id=1001,lines={nestedItem(1002),nestedItem(1002)}})
+    equal(GameTooltip.lines[1].right,"98765c")
+    GameTooltip:clear()
+    c:spell(GameTooltip,{id=1001,lines={nestedItem(1002),nestedItem(1003)}})
+    equal(GameTooltip.lines[1].right,"Item data unavailable")
+end)
+
+test("ordinary spells, mismatched recipes and untyped item fields do not invent prices",function()
+    local c=boot()
+    C_TradeSkillUI.GetRecipeInfo=function() return {recipeID=1002} end
+    C_TradeSkillUI.GetRecipeOutputItemData=function() return {itemID=1003} end
+    c:spell(GameTooltip,{id=1001,itemID=1003,lines={
+        {type=Enum.TooltipDataLineType.NestedBlock,tooltipType=Enum.TooltipDataType.Spell,tooltipID=1003},
+        {type=0,tooltipType=Enum.TooltipDataType.Item,tooltipID=1002},
+    }})
+    equal(#GameTooltip.lines,0)
+end)
+
+test("spell callbacks skip inaccessible and appended contexts",function()
+    local c=boot()
+    local data={id=1001,lines={nestedItem(1002)}}
+    for _,info in ipairs({
+        {getterName="GetSpellByID",getterArgs={1001},append=true},
+        {getterName="GetSpellByID",getterArgs={1001},excludeLines=true},
+        {getterName="GetSpellByID",getterArgs={{secret=true}}},
+        {getterName="GetAction",getterArgs={1}},
+        {secret=true},
+    }) do
+        GameTooltip.processingInfo=info
+        c:spell(GameTooltip,data)
+        equal(#GameTooltip.lines,0)
+    end
+    GameTooltip.processingInfo=nil
+    c:spell(GameTooltip,{id=1001,lines={nestedItem({secret=true})}})
+    GameTooltip.forbidden=true
+    c:spell(GameTooltip,data)
+    c:spell(ShoppingTooltip1,data)
+    equal(#GameTooltip.lines,0)
+    equal(#ShoppingTooltip1.lines,0)
+end)
+
 test("Horde character does not see Alliance price as own market price",function()
     local c=boot({auctionator=true,faction="Horde"})
     c:show(GameTooltip)
@@ -371,7 +524,7 @@ test("crafting quality reagent keeps displayed eligible item",function()
     equal(GameTooltip.lines[1].right,"500c")
     GameTooltip:clear()
     c:show(GameTooltip,{id=9000})
-    equal(#GameTooltip.lines,0)
+    equal(GameTooltip.lines[1].right,"Item data unavailable")
 end)
 
 test("crafting output maps recipe to item and forwards quality argument",function()
@@ -403,7 +556,7 @@ test("uncached crafting result never treats recipe spell ID as item ID",function
     local c=boot({auctionator=true})
     GameTooltip.processingInfo={getterName="GetRecipeResultItem",getterArgs={1001}}
     c:show(GameTooltip,{id=1001})
-    equal(#GameTooltip.lines,0)
+    equal(GameTooltip.lines[1].right,"Output item unavailable")
 end)
 
 local function craftFixture(options)
@@ -442,7 +595,31 @@ test("craft estimate counts all required inputs and output value",function()
     local c,form=craftFixture()
     local m=c.ns.ReadCraftingEstimate(form)
     equal(m.cost,20); equal(m.outputValue,100); equal(m.profit,80)
+    equal(m.ahCut,5); equal(m.profitAfterFees,75)
     equal(m.estimated,true)
+end)
+
+test("AH cut rounds down to copper and can turn gross profit into a loss",function()
+    for _,sample in ipairs({
+        {sale=19,cost=1,cut=0,net=18},
+        {sale=20,cost=1,cut=1,net=18},
+        {sale=1001,cost=1000,cut=50,net=-49},
+        {sale=100,cost=95,cut=5,net=0},
+        {sale=100,cost=120,cut=5,net=-25},
+    }) do
+        local c,form=craftFixture({slot={required=true,quantityRequired=1,reagents={{itemID=101}}},
+            prices={[101]=sample.cost,[201]=sample.sale}})
+        local m=c.ns.ReadCraftingEstimate(form)
+        equal(m.profit,sample.sale-sample.cost)
+        equal(m.ahCut,sample.cut); equal(m.profitAfterFees,sample.net)
+    end
+end)
+
+test("AH cut uses one sale of the aggregate minimum output",function()
+    local c,form=craftFixture({minimum=2,maximum=4,prices={[101]=1,[201]=19}})
+    local m=c.ns.ReadCraftingEstimate(form)
+    equal(m.outputValue,38); equal(m.profit,36)
+    equal(m.ahCut,1); equal(m.profitAfterFees,35)
 end)
 
 test("partial selections retain their actual price and fill remaining quantity",function()
@@ -473,6 +650,7 @@ test("unknown selected price suppresses total and profit but keeps subtotal",fun
         {required=false,reagents={{itemID=999}}}},selected={{},{[999]=1}}})
     local m=c.ns.ReadCraftingEstimate(form)
     equal(m.cost,nil); equal(m.profit,nil); equal(m.knownCost,20); expect(m.missing>0)
+    equal(m.profitAfterFees,nil); equal(m.ahCut,nil); expect(m.missingAuctionData)
 end)
 
 test("required currency is not treated as a free ingredient",function()
@@ -525,6 +703,7 @@ test("output value uses minimum yield",function()
     local c,form=craftFixture({minimum=2,maximum=4})
     local m=c.ns.ReadCraftingEstimate(form)
     equal(m.outputValue,200); equal(m.profit,180); equal(m.outputMax,4)
+    equal(m.ahCut,10); equal(m.profitAfterFees,170)
 end)
 
 test("missing output never falls back to recipe spell ID",function()
@@ -532,6 +711,32 @@ test("missing output never falls back to recipe spell ID",function()
     C_TradeSkillUI.GetRecipeOutputItemData=function() return nil end
     local m=c.ns.ReadCraftingEstimate(form)
     equal(m.outputItemID,nil); equal(m.outputValue,nil); equal(m.profit,nil)
+    equal(m.profitAfterFees,nil); equal(m.ahCut,nil)
+end)
+
+test("missing output price cannot become zero net profit",function()
+    local c,form=craftFixture({prices={[101]=10}})
+    local m=c.ns.ReadCraftingEstimate(form)
+    equal(m.cost,20); equal(m.outputValue,nil); equal(m.profit,nil)
+    equal(m.profitAfterFees,nil); equal(m.ahCut,nil)
+    equal(m.outputProblem,"No auction data for the output item")
+    expect(m.outputAuctionDataMissing)
+end)
+
+test("missing snapshot explicitly has no auction data or profit",function()
+    local c,form=craftFixture()
+    c.ns.data=nil
+    local m=c.ns.ReadCraftingEstimate(form)
+    expect(m.noAuctionData); equal(m.cost,nil); equal(m.outputValue,nil)
+    equal(m.profit,nil); equal(m.profitAfterFees,nil); equal(m.ahCut,nil)
+end)
+
+test("unavailable output quantity is distinct from a missing auction price",function()
+    local c,form=craftFixture({minimum=0})
+    local m=c.ns.ReadCraftingEstimate(form)
+    equal(m.outputValue,nil); equal(m.profitAfterFees,nil)
+    equal(m.outputAuctionDataMissing,nil)
+    equal(m.outputProblem,"Output quantity/value unavailable")
 end)
 
 test("unresolved output quality suppresses output price",function()
@@ -592,6 +797,7 @@ test("recipe with genuinely no inputs has zero cost",function()
     local c,form=craftFixture({slots={}})
     local m=c.ns.ReadCraftingEstimate(form)
     equal(m.cost,0); equal(m.profit,100)
+    equal(m.ahCut,5); equal(m.profitAfterFees,95)
 end)
 
 test("hidden crafting UI does no recipe work",function()
@@ -604,13 +810,13 @@ test("hidden crafting UI does no recipe work",function()
     equal(c.ns.craftingCommand("crafting off"),true)
 end)
 
-test("craft panel renders totals and slash toggle hides and restores it",function()
-    local c,form=craftFixture()
+local function showCraftPanel(c,form)
     local panel
     CreateFrame=function(_,name)
         equal(name,"ForeverAHCraftingPanel")
-        local f={shown=false}
-        for _,method in ipairs({"SetSize","SetPoint","SetClampedToScreen","SetMovable","EnableMouse","RegisterForDrag"}) do f[method]=function() end end
+        local f={shown=false,strings={}}
+        for _,method in ipairs({"SetPoint","SetClampedToScreen","SetMovable","EnableMouse","RegisterForDrag"}) do f[method]=function() end end
+        function f:SetSize(width,height) self.width=width; self.height=height end
         function f:SetScript(name,fn) self[name]=fn end
         function f:SetHeight(height) self.height=height end
         function f:Show() self.shown=true end
@@ -620,18 +826,66 @@ test("craft panel renders totals and slash toggle hides and restores it",functio
             for _,method in ipairs({"SetPoint","SetWidth","SetJustifyH","SetTextColor"}) do text[method]=function() end end
             function text:SetText(value) self.text=value end
             function text:GetStringHeight() return 80 end
+            self.strings[#self.strings+1]=text
             return text
         end
         panel=f; return f
     end
     ProfessionsFrame={IsShown=function() return true end,CraftingPage={IsShown=function() return true end,SchematicForm=form}}
     c.ns.UpdateCraftingPanel()
+    return panel
+end
+
+test("craft panel renders four totals and slash toggle hides and restores it",function()
+    local c,form=craftFixture()
+    local panel=showCraftPanel(c,form)
     expect(panel.shown); equal(panel.rows[1].text,"20c"); equal(panel.rows[2].text,"100c"); equal(panel.rows[3].text,"80c")
-    expect(panel.details.text:find("Before AH cut/deposit",1,true)); expect(panel.height>=189)
+    equal(#panel.rows,4); equal(panel.rows[4].text,"75c")
+    equal(panel.strings[6].text,"Profit (before AH fees)")
+    equal(panel.strings[8].text,"Profit (after 5% AH cut)")
+    expect(panel.details.text:find("5% AH cut",1,true))
+    expect(panel.details.text:find("failed/cancelled deposits not included",1,true))
+    expect(panel.height>=228); expect(panel.width>=410)
     SlashCmdList.FOREVERAH("crafting off"); equal(panel.shown,false)
+    panel:SetSize(330,189)
     SlashCmdList.FOREVERAH("crafting on"); equal(panel.shown,true)
+    expect(panel.height>=228); expect(panel.width>=410)
     ProfessionsFrame.CraftingPage.IsShown=function() return false end
     c.ns.UpdateCraftingPanel(); equal(panel.shown,false)
+end)
+
+test("craft panel distinguishes zero and negative profit after fees",function()
+    local c,form=craftFixture({slot={required=true,quantityRequired=1,reagents={{itemID=101}}},
+        prices={[101]=95,[201]=100}})
+    local panel=showCraftPanel(c,form)
+    equal(panel.rows[3].text,"5c"); equal(panel.rows[4].text,"0c")
+    c.ns.data.prices[101]=100
+    c.ns.UpdateCraftingPanel()
+    equal(panel.rows[3].text,"0c"); equal(panel.rows[4].text,"|cffff6060-5c|r")
+end)
+
+test("craft panel explicitly shows absent input and output auction data",function()
+    local c,form=craftFixture({prices={[201]=100}})
+    local panel=showCraftPanel(c,form)
+    equal(panel.rows[1].text,"No auction data")
+    equal(panel.rows[2].text,"100c")
+    equal(panel.rows[3].text,"No auction data"); equal(panel.rows[4].text,"No auction data")
+    c.ns.data.prices={[101]=10}
+    c.ns.UpdateCraftingPanel()
+    equal(panel.rows[1].text,"20c"); equal(panel.rows[2].text,"No auction data")
+    equal(panel.rows[3].text,"No auction data"); equal(panel.rows[4].text,"No auction data")
+    expect(panel.details.text:find("No auction data for the output item",1,true))
+    c.ns.data=nil
+    c.ns.UpdateCraftingPanel()
+    for _,row in ipairs(panel.rows) do equal(row.text,"No auction data") end
+end)
+
+test("craft panel keeps recipe availability reasons separate from absent prices",function()
+    local c,form=craftFixture({qualities={11,12}})
+    local panel=showCraftPanel(c,form)
+    equal(panel.rows[1].text,"20c"); equal(panel.rows[2].text,"Unavailable")
+    equal(panel.rows[3].text,"Unavailable"); equal(panel.rows[4].text,"Unavailable")
+    expect(panel.details.text:find("Output quality unavailable",1,true))
 end)
 
 print(string.format("%d tests, %d failures",total,failures))

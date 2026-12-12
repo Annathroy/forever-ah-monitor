@@ -186,39 +186,62 @@ local function craftingTooltipItem(getter, args, data)
     return displayedItem(data, recipeID)
 end
 
-local function resolveItem(tooltip, data)
-    if not readableType(data, "table") then
-        return nil
-    end
+local function tooltipContext(tooltip)
     local info
     if readableType(tooltip.GetProcessingTooltipInfo, "function") then
-        info = callOne(tooltip.GetProcessingTooltipInfo, tooltip)
+        local ok
+        ok, info = pcall(tooltip.GetProcessingTooltipInfo, tooltip)
+        if not ok then return nil, nil, false end
     else
         info = tooltip.processingInfo
-        if not canRead(info) then
-            return nil
-        end
     end
+    if not canRead(info) then return nil, nil, false end
     if info ~= nil and not readableType(info, "table") then
-        return nil
+        return nil, nil, false
     end
 
     local getter, args
     if info then
         if not canRead(info.append) or not canRead(info.excludeLines)
             or not canRead(info.getterName) or not canRead(info.getterArgs) then
-            return nil
+            return nil, nil, false
         end
         if info.append or info.excludeLines then
-            return nil
+            return nil, nil, false
         end
         getter, args = info.getterName, info.getterArgs
         if getter ~= nil and not readableType(getter, "string") then
-            return nil
+            return nil, nil, false
         end
     end
+    return getter, args, true
+end
 
-    if getter == "GetRecipeReagentItem" or getter == "GetRecipeResultItem" then
+local function actionIdentity(args)
+    if not readableType(args, "table") or not positiveInteger(args[1])
+        or not readableType(GetActionInfo, "function") then return nil end
+    local ok, kind, id = pcall(GetActionInfo, args[1])
+    if ok and readableType(kind, "string") and positiveInteger(id) then return kind, id end
+end
+
+local function macroItem(macroID)
+    if not readableType(GetMacroItem, "function") then return nil end
+    local ok, _, link = pcall(GetMacroItem, macroID)
+    if not ok then return nil end
+    return itemIDFromLink(link), link
+end
+
+local function resolveItem(tooltip, data)
+    if not readableType(data, "table") then return nil end
+    local getter, args, allowed = tooltipContext(tooltip)
+    if not allowed then return nil end
+
+    if getter == "GetAction" then
+        local kind, id = actionIdentity(args)
+        if kind == "item" then return id, linkForRequestedID(data, id) end
+        if kind == "macro" then return macroItem(id) end
+        return nil -- An action-slot, macro or spell ID is never an item ID.
+    elseif getter == "GetRecipeReagentItem" or getter == "GetRecipeResultItem" then
         return craftingTooltipItem(getter, args, data)
     elseif getter == "GetItemKey" or getter == "GetItemByID" then
         if not readableType(args, "table") or not positiveInteger(args[1]) then
@@ -276,6 +299,76 @@ local function resolveItem(tooltip, data)
     if positiveInteger(data.id) then
         return data.id, data.id
     end
+end
+
+local function spellIDFromLink(link)
+    if not readableType(link, "string") then return nil end
+    local id = link:match("|Hspell:(%d+)[:|]") or link:match("^spell:(%d+)[:|]?")
+    id = id and tonumber(id)
+    if positiveInteger(id) then return id end
+end
+
+local function nestedItem(data)
+    -- Typed nested blocks identify displayed items. They are not spell IDs or
+    -- localized text, and multiple different items must not become one price.
+    local lineTypes = Enum and Enum.TooltipDataLineType
+    local nestedType = lineTypes and lineTypes.NestedBlock
+    if not canRead(nestedType) or nestedType == nil or not readableType(data.lines, "table") then return nil end
+    local found
+    for _, line in ipairs(data.lines) do
+        if not readableType(line, "table") or not canRead(line.type) then return nil end
+        if line.type == nestedType then
+            if not canRead(line.tooltipType) or not canRead(line.tooltipID) then return nil end
+            if line.tooltipType == Enum.TooltipDataType.Item and positiveInteger(line.tooltipID) then
+                if found and found ~= line.tooltipID then return nil, "Item data unavailable" end
+                found = line.tooltipID
+            end
+        end
+    end
+    return found
+end
+
+local function spellTooltipItem(tooltip, data)
+    if not readableType(data, "table") then return nil end
+    local getter, args, allowed = tooltipContext(tooltip)
+    if not allowed then return nil end
+    local spellID
+    if getter == "GetAction" then
+        local kind, id = actionIdentity(args)
+        if kind == "spell" then spellID = id
+        elseif kind == "macro" then spellID = callOne(GetMacroSpell, id)
+        else return nil end
+    elseif getter == "GetSpellByID" then
+        if not readableType(args, "table") then return nil end
+        spellID = args[1]
+    elseif getter == "GetHyperlink" then
+        if not readableType(args, "table") then return nil end
+        spellID = spellIDFromLink(args[1])
+    elseif getter == "GetSpellBookItem" then
+        if not readableType(args, "table") or not positiveInteger(args[1]) or not canRead(args[2]) then return nil end
+        local info = C_SpellBook and callOne(C_SpellBook.GetSpellBookItemInfo, args[1], args[2])
+        if readableType(info, "table") then spellID = info.spellID end
+    elseif getter == nil then
+        spellID = data.id -- Only in the registered Spell callback, never used as an item ID.
+    else return nil end
+    if not positiveInteger(spellID) then return nil end
+
+    local recipe = C_TradeSkillUI and callOne(C_TradeSkillUI.GetRecipeInfo, spellID)
+    if readableType(recipe, "table") and positiveInteger(recipe.recipeID) and recipe.recipeID == spellID then
+        local output = callOne(C_TradeSkillUI.GetRecipeOutputItemData, spellID)
+        if readableType(output, "table") then
+            if not canRead(output.hyperlink) or not canRead(output.itemID) then return nil end
+            local id = itemIDFromLink(output.hyperlink)
+            if id then return id, output.hyperlink end
+            if positiveInteger(output.itemID) then return output.itemID, output.itemID end
+        end
+        local id = nestedItem(data)
+        if id then return id, id end
+        return nil, nil, "Output item unavailable"
+    end
+    local id, problem = nestedItem(data)
+    if id then return id, id end
+    return nil, nil, problem -- Ordinary combat spells have no auction price row.
 end
 
 local function contextMismatch()
@@ -359,7 +452,7 @@ local function attachClearHook(tooltip)
     return state
 end
 
-local function onItemTooltip(tooltip, data)
+local function appendAuctionPrice(tooltip, itemID, item, unavailable, includeVendor)
     if not usableTooltip(tooltip) then
         return
     end
@@ -367,15 +460,14 @@ local function onItemTooltip(tooltip, data)
     if not state or state.appended then
         return
     end
-    local itemID, item = resolveItem(tooltip, data)
-    if not positiveInteger(itemID) then
+    if not positiveInteger(itemID) and not unavailable then
         return
     end
 
     -- Mark before appending, and reset only when Blizzard clears the tooltip.
     -- No tooltip text scanning, native line replacement or recursive Show().
     state.appended = true
-    if not auctionatorLoaded() then
+    if includeVendor and positiveInteger(itemID) and not auctionatorLoaded() then
         local vendor = moneyText(cachedVendorPrice(item))
         if vendor then
             addPriceLine(tooltip, "Vendor", vendor)
@@ -388,6 +480,11 @@ local function onItemTooltip(tooltip, data)
         return
     end
 
+    if unavailable then
+        addPriceLine(tooltip, "Auction API", unavailable)
+        return
+    end
+
     local dataSet = snapshot()
     local price = dataSet and dataSet.prices[itemID]
     local text = moneyText(price)
@@ -395,7 +492,7 @@ local function onItemTooltip(tooltip, data)
         and canRead(dataSet.variants[itemID]) and dataSet.variants[itemID] == true then
         text = "from " .. text
     end
-    addPriceLine(tooltip, "Auction API", text or "No buyout data")
+    addPriceLine(tooltip, "Auction API", text or "No auction data")
 
     local age = sourceAge(dataSet)
     if not dataSet or not epoch(dataSet.sourceEpoch) then
@@ -403,6 +500,26 @@ local function onItemTooltip(tooltip, data)
     elseif age and age > STALE_SECONDS then
         tooltip:AddDoubleLine("API snapshot", ageText(age) .. " old", 0.6, 0.6, 0.6, 0.6, 0.6, 0.6)
     end
+end
+
+local function onItemTooltip(tooltip, data)
+    if not usableTooltip(tooltip) then return end
+    local itemID, item = resolveItem(tooltip, data)
+    local unavailable
+    if not itemID and readableType(data, "table") then
+        local getter, args, allowed = tooltipContext(tooltip)
+        if allowed and readableType(args, "table") and positiveInteger(args[1]) then
+            if getter == "GetRecipeResultItem" then unavailable = "Output item unavailable"
+            elseif getter == "GetRecipeReagentItem" and positiveInteger(args[2]) then unavailable = "Item data unavailable" end
+        end
+    end
+    appendAuctionPrice(tooltip, itemID, item, unavailable, true)
+end
+
+local function onSpellTooltip(tooltip, data)
+    if not usableTooltip(tooltip) then return end
+    local itemID, item, unavailable = spellTooltipItem(tooltip, data)
+    appendAuctionPrice(tooltip, itemID, item, unavailable, false)
 end
 
 local function say(message)
@@ -444,6 +561,9 @@ end
 if TooltipDataProcessor and readableType(TooltipDataProcessor.AddTooltipPostCall, "function")
     and Enum and Enum.TooltipDataType and canRead(Enum.TooltipDataType.Item) then
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, onItemTooltip)
+    if canRead(Enum.TooltipDataType.Spell) and Enum.TooltipDataType.Spell ~= nil then
+        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Spell, onSpellTooltip)
+    end
 end
 
 -- Timed reminders only: the running UI cannot inspect a newly exported file.
@@ -651,9 +771,14 @@ do
     end
 
     local function addCost(model, price, count)
-        if not positiveInteger(price) or not quantity(count)
-            or price * count > MAX_VALUE or model.knownCost + price * count > MAX_VALUE then
-            missing(model, "Some selected inputs have no usable API price.")
+        if not positiveInteger(price) then
+            model.missingAuctionData = true
+            missing(model, "No auction data for a selected input.")
+            return false
+        end
+        if not quantity(count) or price * count > MAX_VALUE
+            or model.knownCost + price * count > MAX_VALUE then
+            missing(model, "A selected input cost is unavailable.")
             return false
         end
         model.knownCost = model.knownCost + price * count
@@ -739,7 +864,13 @@ do
                 end
             end
             if not bestCost then
-                missing(model, "A required variable-quantity input has no known total cost.")
+                local anyPrice = false
+                for _, reagent in ipairs(reagents) do
+                    if itemPrice(data, field(reagent, "itemID")) then anyPrice = true; break end
+                end
+                if not anyPrice then model.missingAuctionData = true end
+                missing(model, anyPrice and "A required variable-quantity input has no known total cost."
+                    or "No auction data for a required variable-quantity input.")
             else
                 addCost(model, bestPrice, bestCount)
                 markVariant(model, data, bestID)
@@ -772,7 +903,8 @@ do
             markVariant(model, data, bestID)
             model.estimated = true
         else
-            missing(model, "A required input has no API buyout (currencies are not priced).")
+            model.missingAuctionData = true
+            missing(model, "No auction data for a required input (currencies are not priced).")
         end
     end
 
@@ -793,7 +925,8 @@ do
         model.sourceAge = sourceAge(data)
         if not data then
             model.complete = false
-            model.unavailable = "No imported API prices"
+            model.noAuctionData = true
+            model.unavailable = "No auction data loaded; run the companion app and /reload."
             return model
         end
         local transaction = invoke(form, "GetTransaction")
@@ -884,10 +1017,21 @@ do
                 note(model, "Value uses the minimum yield (" .. minimum .. " of " .. minimum .. "-" .. model.outputMax .. ").")
             end
         elseif not model.outputProblem then
-            model.outputProblem = positiveInteger(outputID) and "No output API buyout" or "No saleable output item supplied"
+            if positiveInteger(outputID) and not outputPrice then
+                model.outputAuctionDataMissing = true
+                model.outputProblem = "No auction data for the output item"
+            else
+                model.outputProblem = positiveInteger(outputID) and "Output quantity/value unavailable"
+                    or "No saleable output item supplied"
+            end
         end
         if model.cost ~= nil and model.outputValue ~= nil then
             model.profit = model.outputValue - model.cost
+            -- The fixed Alliance market keeps 5%, rounded down in copper.
+            -- Estimate one sale of the minimum yield; split sales may round
+            -- differently. Successful-sale deposits are returned to the seller.
+            model.ahCut = math.floor(model.outputValue / 20)
+            model.profitAfterFees = model.outputValue - model.ahCut - model.cost
         end
         if model.variant then note(model, "Some prices are minima across item variants.") end
         return model
@@ -905,13 +1049,15 @@ do
         return moneyText(value) or "Unavailable"
     end
 
+    local PANEL_WIDTH = 410
+
     local function makePanel(parent)
         if panel then return panel end
         if not readableType(CreateFrame, "function") then return nil end
         local created = callOne(CreateFrame, "Frame", "ForeverAHCraftingPanel", parent, "BackdropTemplate")
         if not created or not readableType(created.CreateFontString, "function") then return nil end
         local ok = pcall(function()
-            created:SetSize(330, 210)
+            created:SetSize(PANEL_WIDTH, 250)
             created:SetPoint("TOPLEFT", parent, "TOPRIGHT", 8, -35)
             created:SetClampedToScreen(true)
             if created.SetBackdrop then
@@ -931,7 +1077,7 @@ do
             created.title:SetPoint("TOPLEFT", 12, -12)
             created.title:SetText("Forever AH | API estimate per craft")
             created.rows = {}
-            for index, label in ipairs({ "Reagent cost", "Output value", "Profit (before fees)" }) do
+            for index, label in ipairs({ "Reagent cost", "Output value", "Profit (before AH fees)", "Profit (after 5% AH cut)" }) do
                 local left = created:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
                 left:SetPoint("TOPLEFT", 12, -18 - index * 23)
                 left:SetText(label)
@@ -941,8 +1087,8 @@ do
                 created.rows[index] = right
             end
             created.details = created:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            created.details:SetPoint("TOPLEFT", 12, -111)
-            created.details:SetWidth(306)
+            created.details:SetPoint("TOPLEFT", 12, -134)
+            created.details:SetWidth(PANEL_WIDTH - 24)
             created.details:SetJustifyH("LEFT")
             created.details:SetTextColor(0.7, 0.7, 0.7)
         end)
@@ -966,20 +1112,25 @@ do
         if not panel and callOne(InCombatLockdown) ~= false then return end
         local view = makePanel(ProfessionsFrame)
         if not view then return end
-        view.rows[1]:SetText(showMoney(model.cost, model.knownCost > 0 and "Partial / unknown" or "Unavailable"))
-        view.rows[2]:SetText(showMoney(model.outputValue))
-        view.rows[3]:SetText(showMoney(model.profit))
+        local costMissing = (model.noAuctionData or model.missingAuctionData) and "No auction data" or "Unavailable"
+        local outputMissing = (model.noAuctionData or model.outputAuctionDataMissing) and "No auction data" or "Unavailable"
+        local profitMissing = (model.noAuctionData or model.missingAuctionData or model.outputAuctionDataMissing)
+            and "No auction data" or "Unavailable"
+        view.rows[1]:SetText(showMoney(model.cost, costMissing))
+        view.rows[2]:SetText(showMoney(model.outputValue, outputMissing))
+        view.rows[3]:SetText(showMoney(model.profit, profitMissing))
+        view.rows[4]:SetText(showMoney(model.profitAfterFees, profitMissing))
         local details = { "EU PvP Alliance | snapshot " .. ageText(model.sourceAge) .. " old" }
         if model.unavailable then details[#details + 1] = model.unavailable end
         if model.missing > 0 then
-            details[#details + 1] = model.missing .. " input(s) unpriced; known subtotal " .. showMoney(model.knownCost) .. "."
+            details[#details + 1] = model.missing .. " input(s) unavailable; known subtotal " .. showMoney(model.knownCost) .. "."
         end
         if model.outputProblem then details[#details + 1] = model.outputProblem .. "." end
         for _, text in ipairs(model.notes) do details[#details + 1] = text end
-        details[#details + 1] = "Before AH cut/deposit; no sale guarantee. Drag to move."
+        details[#details + 1] = "After-fee profit assumes one successful sale of the minimum output, minus a 5% AH cut. Refunded deposit excluded; failed/cancelled deposits not included. No sale guarantee. Drag to move."
         view.details:SetText(table.concat(details, "\n"))
         local height = callOne(view.details.GetStringHeight, view.details)
-        view:SetHeight(125 + (readableType(height, "number") and math.max(64, height) or 80))
+        view:SetSize(PANEL_WIDTH, 148 + (readableType(height, "number") and math.max(64, height) or 80))
         view:Show()
     end
 

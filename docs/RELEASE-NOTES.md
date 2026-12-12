@@ -1,12 +1,12 @@
 Windows companion app and addon for **WoW Forever / EU / PvP / Alliance**.
 
-**0.4.0 adds automatic app and addon updates from GitHub.** Install `Forever-AH-Setup-0.4.0.exe` once into your existing app and WoW folders. Existing API credentials and auction history are preserved. Friends do this once too; subsequent stable versions update automatically while the app runs.
+**0.4.1 adds crafting profit after AH fees and action-bar prices.**
 
-- Checks for software updates every six hours when due, independently of the one-minute auction checks.
-- Verifies downloads, waits for the current auction check, exits safely, installs into saved folders, and restarts the monitor.
-- Keeps credentials and price history; backs up app/runtime and addon code for installation failure recovery.
-- Displays an update notice asking you to type `/reload` in WoW. Future releases adding addon files may need a full WoW restart.
-- Includes `update.cmd`, `start.cmd --check-update`, and `start.cmd --auto-update on|off|status`.
+- Select a recipe to compare profit before and after the Alliance AH's 5% cut. The estimate assumes one successful sale of the minimum output. It excludes lost deposits from cancelled or expired listings.
+- Hover an action-bar item or a spell with an identifiable item output to see the lowest buyout per item. Ordinary combat spells have no price row.
+- **No auction data** means a buyout is missing. Affected estimates stay unknown, even when some materials have prices. Missing item or recipe details are reported separately.
+
+On 0.4.0, keep the monitor running with automatic updates enabled. It checks every six hours. To update sooner, stop the monitor and run `update.cmd`. On 0.3.0, install `Forever-AH-Setup-0.4.1.exe` into your existing app and WoW folders. Your credentials and history stay in place. After updating, type `/reload` in WoW.
 
 New users: run the installer, choose your app/WoW folders, open the offered README, and enter your own Blizzard Client ID/Secret using `setup.cmd`. Python is included. No GitHub account or extra API key is needed for updates.
 

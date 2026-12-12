@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Forever AH
 ## Notes: Blizzard API auction prices for EU PvP Alliance, supplied by the local Forever AH Monitor.
-## Version: 0.4.0
+## Version: 0.4.1
 ## OptionalDeps: Auctionator
 ## SavedVariables: ForeverAHSettings
 

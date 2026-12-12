@@ -29,13 +29,14 @@ See the [complete setup guide](app/SETUP-README.txt), [app reference](app/README
 - Counts changes to listings, prices, quantities, time remaining, and other auction fields. Record order and transport metadata do not count.
 - Sends a Windows notification after a changed addon export succeeds. Windows notification settings can suppress display.
 - Preserves Auctionator's Vendor/Auction rows and adds **Auction API** with native coin icons.
-- Adds reagent/result tooltip prices and a draggable crafting cost, output value, and profit panel. Profit is **before AH fees**, using minimum output yield.
+- Shows prices on reagents, crafted results, action-bar items, and spells when WoW identifies the item they create. **No auction data** means the snapshot has no usable buyout for that item.
+- Shows reagent cost, output value, and estimated **profit before and after the 5% AH cut** in a draggable crafting panel. Assumes one successful sale of the minimum yield. Missing prices never count as zero.
 - Provides an hourly in-game reload reminder, deferred during combat. This reminder is time-based; it cannot detect external file changes while WoW's UI is running.
 - Updates the installed app and addon from stable GitHub releases automatically, preserving settings and auction history.
 
 ## Software updates
 
-**Already on 0.3.0? Install 0.4.0 once into your existing app and WoW folders.** Your API setup stays in place. That one-time upgrade adds the updater; future stable releases install automatically while the monitor is open.
+**Already on 0.3.0? Install the latest release once into your existing app and WoW folders.** Your API setup stays in place. That one-time upgrade adds the updater; future stable releases install automatically while the monitor is open.
 
 The installed app checks GitHub when due at startup, then every six hours in the background. Auction checks still run every minute. A newer release is downloaded from this repository and checked against its SHA-256 file and GitHub asset digest when available. After the current auction check finishes, the app exits, installs into the remembered folders, and reopens its console. Type `/reload` in WoW after the update notification. A new addon file introduced by a future release may require restarting WoW.
 
@@ -123,7 +124,7 @@ Read [architecture and data handling](docs/ARCHITECTURE.md) and [contribution gu
 
 ## Releases and contributions
 
-Pull requests run offline tests and build an installer artifact on Windows. The same workflow on `main` provides a downloadable build artifact. Maintainers publish a version tag such as `v0.4.0` to build a GitHub Release with the installer and checksum. Set the same version in `app/version.py`, `installer/build-config.json`, `installer/ForeverAH.iss`, and package metadata. Only publish tested, stable releases: installed apps automatically trust newer releases from this repository.
+Pull requests run offline tests and build an installer artifact on Windows. The same workflow on `main` provides a downloadable build artifact. Maintainers publish a version tag such as `v0.4.1` to build a GitHub Release with the installer and checksum. Set the same version in `app/version.py`, `app/addon/ForeverAH/ForeverAH.toc`, `installer/build-config.json`, `installer/ForeverAH.iss`, and package metadata. Only publish tested, stable releases: installed apps automatically trust newer releases from this repository.
 
 Use [Issues](https://github.com/Annathroy/forever-ah-monitor/issues) for bugs and feature requests. Include the app/addon version and relevant error text; do not attach `config.json` or secrets.
 

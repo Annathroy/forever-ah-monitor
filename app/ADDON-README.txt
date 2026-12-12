@@ -15,8 +15,14 @@ Listings use buyout divided by quantity; commodities already have unit prices.
 Bid-only listings do not supply a buyout. Fractional copper is rounded up.
 Exact duplicate API rows are ignored; distinct records sharing an auction ID
 are retained. The value is the lowest buyout reported in that snapshot.
-No buyout data means there was no usable buyout for that item in the export;
+"No auction data" means no usable buyout is loaded for that item;
 it does not mean the item is worth zero or can never be sold.
+
+Hover an action-bar item or a spell that creates an item to see its unit
+buyout. WoW must identify the item through the action, recipe or tooltip.
+Ordinary combat spells have no price row. "Output item unavailable" means
+the recipe's result could not be identified. "Item data unavailable" can
+appear when several items or reagent qualities are possible.
 
 Equipment can have different bonuses or suffixes under one base item ID.
 "from" before a price identifies a minimum pooled across item variants,
@@ -71,12 +77,19 @@ cheapest priced eligible option. Selected optional materials are included.
 Unknown item prices and non-gold currencies make the estimate incomplete;
 they do not count as free ingredients, and profit is unavailable in that case.
 
-The estimate is per craft. Output valuation uses the minimum recipe yield
-when output quantity varies. Profit is before AH cuts, listing deposits,
-and special bonuses/procs. It is an estimate based on snapshot asking prices,
-not a guarantee that the result will sell. Vendor sell prices are never used
-as purchase costs for materials. An enchant without an identifiable AH item
-output has no output-price or profit estimate.
+The panel estimates one craft using the minimum yield, without bonus procs:
+  Profit (before AH fees) = output value minus reagent cost.
+  Profit (after 5% AH cut) also subtracts 5% of the output value, with the
+  cut rounded down to whole copper. For example, a 10g sale with 8g of
+  materials leaves 2g before fees and 1g 50s after fees.
+
+This assumes one successful sale. The returned deposit has no net cost.
+Split sales may round differently. Lost deposits on expired or cancelled
+listings are excluded. Snapshot asking prices do not guarantee a sale.
+"No auction data" appears on estimates that need a missing price. Missing
+recipe information is shown as unavailable. Vendor sell prices are never
+used as material costs. An enchant without an identifiable AH item output
+has no output-price or profit estimate.
 Salvage and recrafting estimates are unavailable because their special input
 items are not included in the ordinary material list.
 
@@ -92,7 +105,7 @@ Failed exports keep the existing addon data, and the monitor logs the problem.
 The data file is ordinary addon Lua, listed before Tooltip.lua in the TOC;
 it is not a SavedVariables file and contains no credentials.
 
-The tooltip uses Forever's modern TooltipDataProcessor item callback. It skips
+The addon uses Forever's TooltipDataProcessor item and spell callbacks. It skips
 forbidden/inaccessible data and comparison/scanner/unsupported contexts. It
 handles regular GameTooltip and ItemRefTooltip contexts, not every custom
 tooltip another addon may create. The price source is fixed to EU PvP Alliance;
@@ -103,6 +116,9 @@ If an addon manager offers to replace this locally maintained addon, leave it
 unmanaged. The companion controls its generated Data.lua file.
 
 RESEARCH SOURCES
+
+Player measurements of Alliance auction fees:
+https://wowfah.com/reports/wow-forever-auction-house-fees-measured
 
 The installed Auctionator v359 supports interface 16001 and uses modern
 tooltip callbacks, C_Item.GetItemInfo and native-style money formatting.

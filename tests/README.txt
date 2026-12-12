@@ -19,9 +19,10 @@ only on Windows; their synthetic credentials stay in temporary test files.
 
 Python tests cover polling, comparisons, repeat auction IDs, changed-only
 exports/logging, export recovery, installer CLI routing, and notifications.
-Lua tests exercise the production addon with mocked WoW APIs, covering item
-and crafting tooltips, crafting estimates, and timed reload reminders. The
-reminder suite extracts its block from the actual Tooltip.lua source.
+Lua tests exercise the production addon with mocked WoW APIs, covering item,
+crafting and action-bar tooltips, profit before and after fees, missing
+prices, and timed reload reminders. The reminder suite extracts its block
+from the actual Tooltip.lua source.
 
 The original live Data.lua inspection helper is intentionally not part of
 this suite: price_export tests already validate generated output from invented

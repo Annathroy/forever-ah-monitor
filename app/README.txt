@@ -54,7 +54,10 @@ IN-GAME PRICES
 
 The companion addon lives in the game's _forever_/Interface/AddOns/ForeverAH
 folder. It preserves Auctionator's tooltip rows and adds a yellow Auction API
-row with native coin icons. See ADDON-README.txt for setup and price meaning.
+row with native coin icons, including on action-bar items and spells with an
+identifiable item output. The crafting panel shows estimated profit before
+and after a 5% AH cut. "No auction data" indicates a missing buyout.
+See ADDON-README.txt for setup and price meaning.
 Restart WoW once if the new addon does not appear in the AddOns list. Enable
 Forever AH, then log in. After later exports, use /reload to load new prices.
 Use /fah in game to see the loaded data's age and target (EU PvP Alliance).
@@ -163,5 +166,5 @@ Stop the monitor before changing settings or running a manual installation:
   start.cmd --auto-update status   Show the saved setting
   start.cmd --version              Show the application version
 
-Existing 0.3.0 users install 0.4.0 once to acquire this updater. No GitHub
+Existing 0.3.0 users install the latest release to get this updater. No GitHub
 account or additional API key is needed. See SETUP-README.txt for recovery.

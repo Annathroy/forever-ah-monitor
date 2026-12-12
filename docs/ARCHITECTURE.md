@@ -23,9 +23,11 @@ The generated `Data.lua` contains numeric data and fixed metadata, never credent
 
 ## Addon
 
-`Data.lua` loads before `Tooltip.lua`. The modern `TooltipDataProcessor` item callback appends an Auction API row to regular item and item-reference tooltips. It preserves Auctionator's rows and skips inaccessible/forbidden contexts.
+`Data.lua` loads before `Tooltip.lua`. The `TooltipDataProcessor` item and spell callbacks append one Auction API row per tooltip, preserve Auctionator's rows, and skip inaccessible or forbidden contexts. Action slots resolve through `GetActionInfo`. A spell can supply an item through a matching recipe's output or an unambiguous nested item block. Slot, macro, and spell IDs are never used as item IDs. Ordinary spells with no item get no price row.
 
-Crafting resolves actual reagent/output item IDs instead of treating recipe spell IDs as items. It values selected materials, fills unallocated required quantities with the cheapest priced eligible option, and marks missing inputs incomplete. Output uses the minimum yield; profit excludes AH fees. Recraft and salvage are not valued.
+Crafting values selected materials, fills unallocated required quantities with the cheapest priced eligible option, and marks missing inputs incomplete. A missing buyout shows **No auction data** on affected rows. Missing recipe details are reported separately. Recraft and salvage are not valued.
+
+Output value is the unit buyout times the minimum yield. Before-fee profit subtracts reagent cost. After-fee profit also subtracts `floor(output value in copper / 20)`, based on [measured Alliance auction fees](https://wowfah.com/reports/wow-forever-auction-house-fees-measured). This assumes one successful sale. A refunded deposit has no net cost; expired or cancelled listings and rounding differences from split sales are excluded.
 
 WoW loads exported Lua data at login or `/reload`. The addon cannot use normal APIs to inspect a newer external file during play. Windows alerts follow successful changed exports; the in-game reminder is explicitly time-based and waits until combat ends.
 

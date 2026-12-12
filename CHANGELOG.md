@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 — 2026-12-12
+
+- Show estimated crafting profit before and after the 5% Alliance AH cut, assuming one successful sale of the minimum yield.
+- Show Auction API prices on action-bar items and spells with identifiable item outputs.
+- Label missing buyouts as **No auction data** in tooltips and crafting estimates. Distinguish missing item or recipe information from missing prices.
+
 ## 0.4.0 — 2026-12-11
 
 - Automatic stable GitHub release checks every six hours while the monitor runs.

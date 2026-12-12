@@ -54,9 +54,14 @@ settings, or full-screen mode can hide an alert; CMD also reports the export.
 Restart WoW once after the first addon installation, then enable Forever AH
 in the AddOns list. Keep Auctionator enabled if you use it; its rows stay.
 
-Hover an item: the yellow Auction API row shows the snapshot's lowest buyout
-per individual item. Open a profession and select a recipe for the material
-cost, output value, and estimated profit panel. Profit is before AH fees.
+Hover an item, including one on your action bar, to see the lowest buyout
+per item in the yellow Auction API row. Spells that create items also show
+the price when WoW identifies the result. "No auction data" means there is
+no usable buyout in the loaded snapshot.
+
+Open a profession and select a recipe for material cost, output value and
+estimated profit before and after the 5% AH cut. The estimate assumes one
+successful sale of the minimum yield. Missing prices never count as zero.
 
 After the app exports newer data, type /reload in game to load it.
 The Windows alert follows actual exports. The hourly in-game reminder is
@@ -91,7 +96,7 @@ TROUBLESHOOTING
   after the update notice. A future release adding addon files may require a
   full WoW restart. No extra API key or GitHub account is needed.
 
-  Upgrading from 0.3.0: install 0.4.0 once into the SAME app and WoW folders.
+  Upgrading from 0.3.0: install this release into the SAME app and WoW folders.
   Keep your existing API setup. Later releases update automatically.
 
   To update manually, stop the monitor and open update.cmd. To check only,
