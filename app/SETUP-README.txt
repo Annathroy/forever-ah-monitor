@@ -88,26 +88,37 @@ It keeps generated credentials/settings/history and the ForeverAH addon so
 your data is not deleted. Remove those remaining folders yourself if desired.
 Never delete the whole WoW Interface\AddOns directory to remove this addon.
 
-TROUBLESHOOTING
+SOFTWARE UPDATES
 
-  Software updates (0.4.0+): the running app checks stable GitHub releases every
-  six hours when due, downloads and verifies a newer installer, updates both
-  app and addon in the saved folders, then restarts itself. Use /reload in WoW
-  after the update notice. A future release adding addon files may require a
-  full WoW restart. No extra API key or GitHub account is needed.
+  The running app checks GitHub for stable releases every six hours. No extra
+  API key or GitHub account is needed. From 0.4.2 onward, Windows asks before
+  downloading an update. Auction checks continue while you decide.
+
+  Yes: download and verify the installer, update both app and addon in the
+  saved folders, then restart the monitor. Use /reload in WoW after the
+  update notice. A release adding addon files may require a full WoW restart.
+  No: skip this version in background checks.
+  Cancel or close the prompt: ask again at the next check.
+
+  To reconsider, stop the monitor and run update.cmd. To check only, run
+  start.cmd --check-update from CMD. To disable background software checks,
+  stop the monitor and run start.cmd --auto-update off; use on to re-enable.
+
+  Upgrading from 0.4.0 or 0.4.1: those versions download setup and pause the
+  monitor first. Setup then asks before replacing files. No is the default.
+  If you decline or the prompt times out, the old updater may report a failed
+  update and ask again after 24 hours.
 
   Upgrading from 0.3.0: install this release into the SAME app and WoW folders.
-  Keep your existing API setup. Later releases update automatically.
+  Your API setup stays in place. Future updates require your approval.
 
-  To update manually, stop the monitor and open update.cmd. To check only,
-  run start.cmd --check-update from CMD. To disable automatic updates, stop
-  the monitor and run start.cmd --auto-update off; use on to re-enable.
+TROUBLESHOOTING
 
   Failed software update: the helper restores backed-up app/runtime and owned
   addon code, then tries to restart. Open start.cmd if it did not reopen.
   Check updates/result.json and the temporary ForeverAH-Update folder's
-  install.log. Automatic retries wait 24 hours for the same failed version;
-  update.cmd retries immediately. Rerunning the latest installer also works.
+  install.log. Background checks wait 24 hours before offering the same failed
+  version again. Run update.cmd to retry sooner or rerun the latest installer.
 
   No prices: finish setup.cmd, start.cmd, wait for an ADDON export message,
   then /reload. A freshly installed addon has no data until the first fetch.

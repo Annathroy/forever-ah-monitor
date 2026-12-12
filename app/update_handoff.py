@@ -33,6 +33,8 @@ def handoff(app_dir, update, addon_dir, data_dir, *, restart=True):
     if not (addon_dir / ".forever-ah-monitor").is_file():
         raise UpdateError("The saved ForeverAH addon is not an owned installation. Run setup again.")
     version_tuple(update.version)
+    if getattr(update, "approved_version", None) != update.version:
+        raise UpdateError("Permission is required for this update version.")
     expected = update_path(app_dir, update.version + f"/Forever-AH-Setup-{update.version}.exe")
     if Path(update.installer) != expected or not expected.is_file():
         raise UpdateError("The verified installer is not in this app's update cache.")
@@ -47,6 +49,7 @@ def handoff(app_dir, update, addon_dir, data_dir, *, restart=True):
         "schema": 1, "app_dir": str(app_dir), "installer_path": str(expected),
         "expected_sha256": update.expected_sha256, "addons_root": str(addon_dir.parent),
         "parent_pid": os.getpid(), "version": update.version, "restart": restart,
+        "approved_version": update.approved_version,
         "data_dir": str(Path(data_dir).resolve()),
     }).encode("utf-8"))
     powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"

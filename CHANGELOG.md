@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2 — 2026-12-12
+
+- Ask for permission in Windows before downloading and installing an app and addon update. Background checks still run every six hours.
+- Choose **No** to skip a version or **Cancel** to decide at the next check. Stop the monitor and run `update.cmd` to reconsider sooner.
+- Ask before replacing files when upgrading from 0.4.0 or 0.4.1. Those clients download the installer and pause the monitor before the prompt.
+
 ## 0.4.1 — 2026-12-12
 
 - Show estimated crafting profit before and after the 5% Alliance AH cut, assuming one successful sale of the minimum yield.

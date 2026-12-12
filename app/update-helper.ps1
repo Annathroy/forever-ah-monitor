@@ -49,6 +49,8 @@ Assert-PlainPath $RequestPath
 if ((Get-Item -LiteralPath $RequestPath).Length -gt 16384) { throw 'Update request is too large.' }
 $request = Get-Content -LiteralPath $RequestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($request.schema -ne 1 -or $request.version -notmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$' -or
+    $request.PSObject.Properties.Name -notcontains 'approved_version' -or
+    $request.approved_version -isnot [string] -or $request.approved_version -cne $request.version -or
     $request.expected_sha256 -notmatch '^[a-fA-F0-9]{64}$' -or $request.restart -isnot [bool] -or
     $request.parent_pid -isnot [int] -or $request.parent_pid -le 0 -or $request.parent_pid -eq $PID) {
     throw 'Invalid update request.'
@@ -123,6 +125,7 @@ try {
     # Recheck immediately before execution, after waiting and making backups.
     if ((Get-Sha256 $installer) -ne $request.expected_sha256) { throw 'Installer checksum changed before execution.' }
     $arguments = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',
+        ('/FAHAPPROVEDVERSION=' + $request.approved_version),
         ('/DIR="' + $app + '"'), ('/WOWPATH="' + $addons + '"'),
         ('/MONITORDATADIR="' + $data + '"'), ('/LOG="' + (Join-Path $helperDirectory 'install.log') + '"'))
     $process = Start-Process -FilePath $installer -ArgumentList $arguments -WindowStyle Hidden -PassThru

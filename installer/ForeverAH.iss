@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.4.1"
+  #define AppVersion "0.4.2"
 #endif
 
 [Setup]
@@ -54,6 +54,32 @@ var
 
 function WinGetTempFileName(PathName, Prefix: String; Unique: Cardinal; Buffer: String): Cardinal;
   external 'GetTempFileNameW@kernel32.dll stdcall';
+
+function InitializeSetup: Boolean;
+var
+  Title, MessageText: String;
+  Dialog: Variant;
+  Response: Integer;
+begin
+  Result := True;
+  if not WizardSilent then Exit;
+  if ExpandConstant('{param:FAHAPPROVEDVERSION|}') = '{#AppVersion}' then Exit;
+  Result := False;
+  Title := 'Forever AH Monitor update';
+  MessageText := 'Install Forever AH Monitor {#AppVersion} and its WoW addon now?' + #13#10#13#10 +
+    'Your current monitor paused after downloading this update. It will restart after your choice.' + #13#10#13#10 +
+    'Yes: Update both. Type /reload in WoW afterwards.' + #13#10 +
+    'No: Keep your current version. The old monitor may report a failed update and ask again later.' + #13#10#13#10 +
+    'No response within 90 seconds keeps your current version.';
+  try
+    Dialog := CreateOleObject('WScript.Shell');
+    Response := Dialog.Popup(MessageText, 90, Title, MB_YESNO or MB_DEFBUTTON2 or $10000);
+    Result := Response = IDYES;
+  except
+    Result := False;
+  end;
+  if not Result then Log('Update cancelled: explicit approval not received.');
+end;
 
 function CleanPath(Value: String): String;
 begin

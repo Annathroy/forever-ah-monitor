@@ -1,6 +1,6 @@
 {
   "name": "forever-ah-monitor-tests",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "description": "Offline Lua behavior tests for the Forever AH addon",
   "license": "MIT",

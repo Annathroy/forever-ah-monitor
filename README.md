@@ -32,13 +32,19 @@ See the [complete setup guide](app/SETUP-README.txt), [app reference](app/README
 - Shows prices on reagents, crafted results, action-bar items, and spells when WoW identifies the item they create. **No auction data** means the snapshot has no usable buyout for that item.
 - Shows reagent cost, output value, and estimated **profit before and after the 5% AH cut** in a draggable crafting panel. Assumes one successful sale of the minimum yield. Missing prices never count as zero.
 - Provides an hourly in-game reload reminder, deferred during combat. This reminder is time-based; it cannot detect external file changes while WoW's UI is running.
-- Updates the installed app and addon from stable GitHub releases automatically, preserving settings and auction history.
+- Automatically checks GitHub for stable releases and asks before updating the app and addon together.
 
 ## Software updates
 
-**Already on 0.3.0? Install the latest release once into your existing app and WoW folders.** Your API setup stays in place. That one-time upgrade adds the updater; future stable releases install automatically while the monitor is open.
+**Starting with 0.4.2, you decide whether to install each release.** The installed app checks GitHub when due at startup, then every six hours in the background. Auction checks continue every minute while the Windows prompt is open.
 
-The installed app checks GitHub when due at startup, then every six hours in the background. Auction checks still run every minute. A newer release is downloaded from this repository and checked against its SHA-256 file and GitHub asset digest when available. After the current auction check finishes, the app exits, installs into the remembered folders, and reopens its console. Type `/reload` in WoW after the update notification. A new addon file introduced by a future release may require restarting WoW.
+- **Yes** downloads the installer and verifies its SHA-256 checksum and GitHub asset digest when available. After the current auction check finishes, the monitor closes, updates the app and addon in the saved folders, and restarts. Settings and auction history stay in place. Type `/reload` in WoW after the notification. A future release that adds addon files may require a WoW restart.
+- **No** skips that version in background checks. To reconsider, stop the monitor and run `update.cmd`. A newer release gets its own prompt.
+- **Cancel** or closing the prompt defers the decision until the next check.
+
+**Upgrading from 0.4.0 or 0.4.1:** These versions download the installer and pause the monitor first. The 0.4.2 installer then asks before replacing files. The default is **No**. If you decline or the prompt times out, the old updater may report a failed update and ask again after 24 hours.
+
+**Upgrading from 0.3.0:** Install the latest release once into your existing app and WoW folders to get the updater. Your API setup stays in place.
 
 No GitHub account or extra API key is needed. A source checkout does not install updates over itself. The updater uses the public [GitHub Releases API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release); project maintainer access to the release channel remains the trust boundary. Checksums detect damaged or mismatched downloads; they are not publisher signatures.
 
@@ -47,13 +53,13 @@ From CMD in the installed app folder:
 | Command | Action |
 | --- | --- |
 | `start.cmd --check-update` | Check without downloading or installing |
-| `update.cmd` | Check and install now; stop the running monitor first |
-| `start.cmd --auto-update off` | Disable automatic updates; stop the monitor first |
-| `start.cmd --auto-update on` | Re-enable automatic updates; stop the monitor first |
+| `update.cmd` | Check now and ask before installing, even for a skipped version; stop the monitor first |
+| `start.cmd --auto-update off` | Disable background software checks; stop the monitor first |
+| `start.cmd --auto-update on` | Re-enable background software checks; stop the monitor first |
 | `start.cmd --auto-update status` | Show the saved setting |
 | `start.cmd --version` | Show the app version |
 
-Network failures leave monitoring running. Failed installations restore backed-up app/runtime and owned addon code, then try to restart the monitor. The same failed version waits 24 hours before another automatic installation attempt; `update.cmd` explicitly retries it. Details are in `updates/result.json` and the temporary update folder's `install.log`. If Windows prevents restarting, open `start.cmd` or rerun the latest installer. Updates require write access to the existing folders and do not request administrator privileges.
+Network failures leave monitoring running. Failed installations restore backed-up app/runtime and owned addon code, then try to restart the monitor. Background checks wait 24 hours before offering the same failed version again; `update.cmd` lets you retry sooner. Details are in `updates/result.json` and the temporary update folder's `install.log`. If Windows prevents restarting, open `start.cmd` or rerun the latest installer. Updates require write access to the existing folders and do not request administrator privileges.
 
 ## Price meaning and limits
 
@@ -124,7 +130,7 @@ Read [architecture and data handling](docs/ARCHITECTURE.md) and [contribution gu
 
 ## Releases and contributions
 
-Pull requests run offline tests and build an installer artifact on Windows. The same workflow on `main` provides a downloadable build artifact. Maintainers publish a version tag such as `v0.4.1` to build a GitHub Release with the installer and checksum. Set the same version in `app/version.py`, `app/addon/ForeverAH/ForeverAH.toc`, `installer/build-config.json`, `installer/ForeverAH.iss`, and package metadata. Only publish tested, stable releases: installed apps automatically trust newer releases from this repository.
+Pull requests run offline tests and build an installer artifact on Windows. The same workflow on `main` provides a downloadable build artifact. Maintainers publish a version tag such as `v0.4.2` to build a GitHub Release with the installer and checksum. Set the same version in `app/version.py`, `app/addon/ForeverAH/ForeverAH.toc`, `installer/build-config.json`, `installer/ForeverAH.iss`, and package metadata. Only publish tested, stable releases: installed apps use this repository as their update source.
 
 Use [Issues](https://github.com/Annathroy/forever-ah-monitor/issues) for bugs and feature requests. Include the app/addon version and relevant error text; do not attach `config.json` or secrets.
 

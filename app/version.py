@@ -1,2 +1,2 @@
 """Application release version (also checked against installer metadata)."""
-APP_VERSION = "0.4.1"
+APP_VERSION = "0.4.2"

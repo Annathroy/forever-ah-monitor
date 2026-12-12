@@ -14,9 +14,11 @@ New-Item -ItemType Directory -Path $game -Force | Out-Null
 [System.IO.File]::WriteAllText((Join-Path $game 'Wow.exe'), 'Disposable installer path fixture; not executable.')
 $installers = @(Get-ChildItem -LiteralPath (Join-Path $repo 'dist') -Filter 'Forever-AH-Setup-*.exe')
 if ($installers.Count -ne 1) { throw 'Expected exactly one built installer.' }
+$version = (Get-Content -LiteralPath (Join-Path $repo 'installer\build-config.json') -Raw | ConvertFrom-Json).app_version
 
 function Invoke-TestInstall {
     $args = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/TASKS=',
+        ('/FAHAPPROVEDVERSION=' + $version),
         ('/DIR="' + $app + '"'), ('/WOWPATH="' + $game + '"'))
     $process = Start-Process -FilePath $installers[0].FullName -ArgumentList $args -WindowStyle Hidden -PassThru -Wait
     if ($process.ExitCode -ne 0) { throw "Installer exit $($process.ExitCode)" }
@@ -34,7 +36,23 @@ New-Item -ItemType Directory -Path (Split-Path -Parent $history) -Force | Out-Nu
 [System.IO.File]::WriteAllText($dataFile, '-- Keep this synthetic exported data')
 $preserve = @{}
 foreach ($file in @($config, $history, $dataFile)) { $preserve[$file] = (Get-FileHash -LiteralPath $file).Hash }
+$oldApp = Join-Path $app 'version.py'
+$oldAddon = Join-Path $addon 'Tooltip.lua'
+[IO.File]::WriteAllText($oldApp, 'APP_VERSION = "0.4.0"')
+[IO.File]::WriteAllText($oldAddon, '-- existing addon')
+$legacyArgs = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',
+    ('/DIR="' + $app + '"'), ('/WOWPATH="' + (Split-Path -Parent $addon) + '"'),
+    ('/MONITORDATADIR="' + (Split-Path -Parent $history) + '"'),
+    ('/LOG="' + (Join-Path $fixture 'legacy.log') + '"'))
+$legacy = Start-Process -FilePath $installers[0].FullName -ArgumentList $legacyArgs -WindowStyle Hidden -PassThru
+$null = $legacy.Handle
+if (-not $legacy.WaitForExit(120000)) { throw 'Unanswered legacy prompt did not time out.' }
+if ($legacy.ExitCode -eq 0 -or
+    -not (Select-String -LiteralPath (Join-Path $fixture 'legacy.log') -SimpleMatch 'explicit approval not received' -Quiet) -or
+    [IO.File]::ReadAllText($oldApp) -ne 'APP_VERSION = "0.4.0"' -or
+    [IO.File]::ReadAllText($oldAddon) -ne '-- existing addon') { throw 'Legacy update proceeded without approval.' }
 Invoke-TestInstall
+if ([IO.File]::ReadAllText($oldAddon) -eq '-- existing addon') { throw 'Approved upgrade did not replace addon code.' }
 foreach ($file in $preserve.Keys) {
     if ((Get-FileHash -LiteralPath $file).Hash -ne $preserve[$file]) { throw 'Upgrade changed generated user data.' }
 }
@@ -43,7 +61,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Installed runtime failed.' }
 
 # Exercise the exact external helper used by a running monitor, including its
 # installer checksum, custom data directory, app lock, and restart-free result.
-$version = (Get-Content -LiteralPath (Join-Path $repo 'installer\build-config.json') -Raw | ConvertFrom-Json).app_version
 $cache = Join-Path $app ('updates\' + $version)
 New-Item -ItemType Directory -Path $cache -Force | Out-Null
 $stagedInstaller = Join-Path $cache $installers[0].Name
@@ -59,7 +76,7 @@ $defaultSnapshot = Join-Path $app 'data\latest.json'
 $request = @{schema=1; app_dir=$app; installer_path=$stagedInstaller;
     expected_sha256=(Get-FileHash -LiteralPath $stagedInstaller -Algorithm SHA256).Hash;
     addons_root=(Split-Path -Parent $addon); parent_pid=2147483647;
-    version=$version; restart=$false; data_dir=$customData}
+    version=$version; approved_version=$version; restart=$false; data_dir=$customData}
 [IO.File]::WriteAllText($requestPath, ($request | ConvertTo-Json))
 $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $handoffScript = Join-Path $fixture 'handoff_test.py'
@@ -73,7 +90,7 @@ from app import InstanceLock
 from updater import UpdateInfo
 from update_handoff import handoff, UPDATE_EXIT
 with InstanceLock(r["app_dir"]), InstanceLock(r["data_dir"]):
-    update = UpdateInfo(r["version"], Path(r["installer_path"]), r["expected_sha256"], "fixture")
+    update = UpdateInfo(r["version"], Path(r["installer_path"]), r["expected_sha256"], "fixture", r["approved_version"])
     handoff(Path(r["app_dir"]), update, Path(r["addons_root"]) / "ForeverAH", Path(r["data_dir"]), restart=False)
 raise SystemExit(UPDATE_EXIT)
 '@

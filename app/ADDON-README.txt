@@ -31,8 +31,8 @@ rather than claiming the hovered variant has that exact price.
 SETUP AND UPDATES
 
 1. The installer connects the addon to the WoW folder you select.
-   Run install-addon.cmd after changes to the addon code; it reuses that saved
-   location. To change it, pass the other _forever_\Interface\AddOns folder:
+   Software updates include both the app and addon after you approve them.
+   You only need install-addon.cmd to reconnect or change the saved location:
    install-addon.cmd "D:\Games\World of Warcraft\_forever_\Interface\AddOns"
    Without a saved path it tries the standard Program Files (x86) installation.
 2. Restart the monitor with start.cmd after connecting the addon for the first

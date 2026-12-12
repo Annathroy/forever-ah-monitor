@@ -592,8 +592,8 @@ def main(argv=None):
     mode.add_argument("--install-addon", type=Path, nargs="?", const=True, metavar="ADDONS_FOLDER", help="install/update Forever AH; omit folder to reuse the saved WoW location")
     mode.add_argument("--export-addon", action="store_true", help="export the saved snapshot to the installed addon without an API call")
     mode.add_argument("--check-update", action="store_true", help="check GitHub for a new stable version without installing")
-    mode.add_argument("--update", action="store_true", help="install a newer GitHub release now (stop the running monitor first)")
-    mode.add_argument("--auto-update", choices=("on", "off", "status"), help="enable, disable, or show automatic software updates")
+    mode.add_argument("--update", action="store_true", help="ask to install a newer GitHub release now (stop the running monitor first)")
+    mode.add_argument("--auto-update", choices=("on", "off", "status"), help="enable, disable, or show automatic software update checks")
     parser.add_argument("--version", action="version", version=APP_VERSION)
     parser.add_argument("--data-dir", type=Path, default=APP_DIR / "data", help="snapshot/log directory (default: app's data folder)")
     args = parser.parse_args(argv)
@@ -607,7 +607,7 @@ def main(argv=None):
                 if args.auto_update != "status":
                     with InstanceLock(APP_DIR):
                         updates.set_enabled(args.auto_update == "on")
-                print("Automatic software updates: " + ("ON" if updates.enabled else "OFF"))
+                print("Automatic software update checks: " + ("ON" if updates.enabled else "OFF"))
                 return 0
             if args.check_update:
                 release = updates.check_now(prepare=False)
@@ -621,6 +621,8 @@ def main(argv=None):
                 release = updates.check_now()
                 if updates.last_error:
                     return 1
+                if updates.deferred:
+                    return 0
                 if release:
                     handoff(APP_DIR, release, load_addon_destination(), args.data_dir)
                     logger.info("UPDATE | Installing %s; the monitor will restart automatically.", release.version)
@@ -664,7 +666,7 @@ def main(argv=None):
             if not args.once and installed_app(APP_DIR):
                 updates = UpdateManager(APP_DIR, APP_VERSION, logger)
                 report_result(APP_DIR, logger, notifier)
-                logger.info("UPDATE | Automatic software updates %s (GitHub check every 6 hours when due).", "ON" if updates.enabled else "OFF")
+                logger.info("UPDATE | Automatic update checks %s (every 6 hours). Downloads and installs require your approval.", "ON" if updates.enabled else "OFF")
                 updates.poll()
             monitor = Monitor(ApiClient(client_id, secret), args.data_dir, logger, load_addon_destination(), notifier)
             if monitor.previous:

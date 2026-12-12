@@ -1,6 +1,7 @@
 """Offline update channel, integrity, scheduling, and handoff regression tests."""
 import copy
 from contextlib import redirect_stdout, redirect_stderr
+from dataclasses import replace
 import hashlib
 from io import BytesIO, StringIO
 import json
@@ -38,6 +39,19 @@ def release_document(version="0.5.0"):
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_native_question_defaults_to_no_and_only_yes_approves(self):
+        with patch.object(u.ctypes, "WinDLL", create=True) as dll:
+            dialog = dll.return_value.MessageBoxW
+            for response, decision in ((6, True), (7, False), (2, None), (0, None), (32000, None), (99, None)):
+                dialog.return_value = response
+                self.assertIs(u.ask_update(APP_VERSION, "0.5.0"), decision)
+            _, message, _, flags = dialog.call_args.args
+            self.assertIn(APP_VERSION, message)
+            self.assertIn("0.5.0", message)
+            self.assertEqual(flags & 0x30F, 0x103)
+            dialog.side_effect = OSError("no desktop")
+            self.assertIsNone(u.ask_update(APP_VERSION, "0.5.0"))
+
     def test_numeric_version_order_and_stable_only(self):
         doc, _, _ = release_document("0.10.0")
         self.assertEqual(u.parse_release(doc, "0.9.9").version, "0.10.0")
@@ -84,6 +98,9 @@ class ReleaseTests(unittest.TestCase):
 
 class StagingTests(unittest.TestCase):
     def setUp(self):
+        prompt = patch.object(u, "ask_update", return_value=True)
+        self.prompt = prompt.start()
+        self.addCleanup(prompt.stop)
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
@@ -94,6 +111,7 @@ class StagingTests(unittest.TestCase):
 
     def test_verified_download_cache_and_corrupt_cache_repair(self):
         info = u.prepare_update(self.root, self.release, self.client)
+        self.assertIsNone(info.approved_version)
         self.assertEqual(info.installer.read_bytes(), self.payload)
         self.assertEqual(self.client.fetch.call_count, 2)
         self.client.fetch.reset_mock()
@@ -159,7 +177,96 @@ class StagingTests(unittest.TestCase):
             "status": "failed", "version": "0.5.0", "finished_at": time.time()}).encode())
         self.assertIsNone(manager.check_now(force=False))
         self.client.fetch.assert_not_called()
+        self.prompt.assert_not_called()
         self.assertIsInstance(manager.check_now(force=True), u.UpdateInfo)
+        self.prompt.assert_called_once_with(APP_VERSION, self.release.version)
+
+    def test_decline_survives_restart_but_does_not_hide_newer_releases(self):
+        self.prompt.return_value = False
+        self.assertIsNone(self.manager().check_now(force=False))
+        restored = self.manager()
+        self.assertIsNone(restored.check_now(force=False))
+        self.assertEqual(restored.check_now(prepare=False), self.release)
+        self.prompt.assert_called_once_with(APP_VERSION, self.release.version)
+        self.client.latest.return_value = u.parse_release(release_document("0.5.1")[0], APP_VERSION)
+        self.assertIsNone(restored.check_now(force=False))
+        self.prompt.assert_called_with(APP_VERSION, "0.5.1")
+        self.client.fetch.assert_not_called()
+
+    def test_manual_retry_always_asks_even_for_cached_or_skipped_update(self):
+        approved = self.manager().check_now(force=False)
+        self.assertEqual(approved.approved_version, self.release.version)
+        self.assertTrue(approved.installer.is_file())
+        self.client.fetch.reset_mock()
+        self.prompt.side_effect = [False, True]
+        self.assertIsNone(self.manager().check_now(force=True))
+        self.client.fetch.assert_not_called()
+        self.assertIsNone(self.manager().check_now(force=False))
+        self.assertEqual(self.manager().check_now(force=True), approved)
+        self.assertEqual(self.prompt.call_count, 3)
+
+    def test_cancel_or_unrecognized_answer_defers_without_skipping(self):
+        manager = self.manager()
+        self.prompt.side_effect = [None, "yes", True]
+        self.assertIsNone(manager.check_now(force=False))
+        self.assertIsNone(manager.check_now(force=False))
+        self.client.fetch.assert_not_called()
+        self.assertIsInstance(manager.check_now(force=False), u.UpdateInfo)
+
+    def test_manual_cancel_reopens_a_skipped_release_for_later_checks(self):
+        self.prompt.side_effect = [False, None, True]
+        self.assertIsNone(self.manager().check_now(force=False))
+        self.assertIsNone(self.manager().check_now(force=True))
+        self.client.fetch.assert_not_called()
+        self.assertIsInstance(self.manager().check_now(force=False), u.UpdateInfo)
+
+    def test_check_interval_restarts_after_a_long_unanswered_prompt(self):
+        manager = self.manager()
+        def delayed(*args):
+            clock.return_value += 2 * u.CHECK_INTERVAL
+            return None
+        self.prompt.side_effect = delayed
+        with patch.object(u.time, "time", return_value=time.time()) as clock:
+            self.assertIsNone(manager.check_now(force=False))
+            self.assertIsNone(manager.poll())
+            self.assertIsNone(manager._thread)
+            self.assertEqual(self.manager().state["next_check_at"], clock.return_value + u.CHECK_INTERVAL)
+
+    def test_verified_download_alone_cannot_start_an_install(self):
+        addon = self.root / "addon"
+        addon.mkdir()
+        (addon / ".forever-ah-monitor").touch()
+        info = u.prepare_update(self.root, self.release, self.client)
+        with patch.object(handoff, "installed_app", return_value=True), patch.object(subprocess, "Popen") as start:
+            for attempt in (info, replace(info, approved_version="0.4.0")):
+                with self.assertRaisesRegex(u.UpdateError, "Permission"):
+                    handoff.handoff(self.root, attempt, addon, self.root / "data")
+            start.assert_not_called()
+
+    def test_prompt_never_blocks_poll_and_late_approval_is_discarded(self):
+        for action in ("close", "disable"):
+            with self.subTest(action=action):
+                manager = self.manager()
+                manager.set_enabled(True)
+                entered, finish = threading.Event(), threading.Event()
+                def ask(*args):
+                    entered.set()
+                    finish.wait(3)
+                    return True
+                self.prompt.side_effect = ask
+                self.addCleanup(finish.set)
+                self.assertIsNone(manager.poll())
+                self.assertTrue(entered.wait(1))
+                self.assertIsNone(manager.poll())
+                if action == "close":
+                    manager.close()
+                else:
+                    manager.set_enabled(False)
+                finish.set()
+                manager._thread.join(2)
+                self.assertFalse(manager._thread.is_alive())
+                self.assertIsNone(manager.poll())
+                self.client.fetch.assert_not_called()
 
     def test_poll_is_nonblocking_and_delivers_only_once(self):
         manager = self.manager()
@@ -210,7 +317,21 @@ class StagingTests(unittest.TestCase):
              patch.object(u.GitHubClient, "latest", return_value=self.release), redirect_stdout(StringIO()) as output:
             self.assertEqual(app.main(["--check-update"]), 0)
         self.assertIn("0.5.0", output.getvalue())
+        self.prompt.assert_not_called()
         self.assertFalse((self.root / "updates/0.5.0").exists())
+
+    def test_manual_update_without_yes_never_downloads_or_hands_off(self):
+        for answer in (False, None):
+            with self.subTest(answer=answer), patch.object(app, "APP_DIR", self.root), \
+                 patch.object(app, "installed_app", return_value=True), patch.object(app, "handoff") as send, \
+                 patch.object(u.GitHubClient, "latest", return_value=self.release), \
+                 patch.object(u.GitHubClient, "fetch") as fetch, redirect_stdout(StringIO()) as output:
+                self.prompt.return_value = answer
+                self.assertEqual(app.main(["--update"]), 0)
+                self.assertNotIn("up to date", output.getvalue())
+                fetch.assert_not_called()
+                send.assert_not_called()
+        self.assertEqual(self.prompt.call_count, 2)
 
     def test_installed_version_matches_packaging(self):
         repo = Path(__file__).resolve().parents[1]
@@ -272,7 +393,7 @@ class WindowsHelperTests(unittest.TestCase):
         shutil.copyfile(Path(handoff.__file__).with_name("update-helper.ps1"), self.helper)
         self.request = {"schema": 1, "app_dir": str(self.app), "addons_root": str(self.addons),
                         "data_dir": str(self.root / "custom data Č"), "installer_path": str(self.installer),
-                        "version": "0.5.0", "parent_pid": 2147483647, "restart": False,
+                        "version": "0.5.0", "approved_version": "0.5.0", "parent_pid": 2147483647, "restart": False,
                         "expected_sha256": hashlib.sha256(self.installer.read_bytes()).hexdigest()}
 
     def run_helper(self, validate=True):
@@ -287,6 +408,16 @@ class WindowsHelperTests(unittest.TestCase):
         result = self.run_helper()
         self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
         self.assertFalse((self.root / "ready").exists())
+
+    def test_missing_or_mismatched_permission_is_rejected(self):
+        self.request.pop("approved_version")
+        for approval in (None, "0.4.0"):
+            with self.subTest(approval=approval):
+                if approval is not None:
+                    self.request["approved_version"] = approval
+                result = self.run_helper()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse((self.root / "ready").exists())
 
     def test_tampered_installer_rejected_before_handoff(self):
         self.installer.write_bytes(b"changed")

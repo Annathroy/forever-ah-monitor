@@ -59,11 +59,16 @@ downgrades. Exact asset URLs/names, bounded sizes, HTTPS redirect hosts, SHA-256
 sidecars, and optional GitHub asset digests are validated before staging in
 `updates/<version>/`. No Blizzard credentials are used or sent to GitHub.
 
-Background checks are separate from auction fetching. Settings and deadlines
-persist in `updates/state.json`; server backoff and failed-install cooldowns
-prevent retry loops. A check-only command does not download the installer.
+Background checks run every six hours, separately from auction fetching.
+Starting with 0.4.2, only an explicit **Yes** authorizes downloading and
+installing the offered version. **No** skips that version in background checks;
+**Cancel** or closing the prompt defers the decision until the next check.
+Settings, the skipped version and deadlines persist in `updates/state.json`;
+server backoff and failed-install cooldowns prevent retry loops. The manual
+`update.cmd` path asks again even for a skipped version. The `--check-update`
+command checks metadata without prompting or downloading the installer.
 
-Only marked Windows installations auto-apply. `update_handoff.py` copies the
+Only marked Windows installations can apply updates. `update_handoff.py` copies the
 helper outside the app, sends a JSON request, and waits for a validation
 handshake. After finishing a complete auction check, the monitor exits with
 code 42 so its launcher closes without pausing. The helper waits for process
@@ -78,6 +83,12 @@ restores code backups and records `updates/result.json`; uninstall registry
 metadata is managed by Inno and is not part of this code backup. If an installer
 is still running after ten minutes, the helper records the timeout and leaves
 it alone rather than restoring files underneath it or starting a second app.
+
+The 0.4.0 and 0.4.1 clients download the installer and exit before they can
+ask for permission. For these upgrades, the 0.4.2 installer asks before
+replacing files. No is the default and a timeout does not grant permission.
+The old helper can report a declined update as a failure and retry after
+the 24-hour cooldown.
 
 The checksum protects integrity, not a compromised project maintainer account.
 Release publishing is the trust boundary; only tested stable releases should

@@ -19,6 +19,8 @@ only on Windows; their synthetic credentials stay in temporary test files.
 
 Python tests cover polling, comparisons, repeat auction IDs, changed-only
 exports/logging, export recovery, installer CLI routing, and notifications.
+Updater tests simulate approval, skipping a version, postponing a decision,
+and requesting a skipped update manually. They do not open a Windows dialog.
 Lua tests exercise the production addon with mocked WoW APIs, covering item,
 crafting and action-bar tooltips, profit before and after fees, missing
 prices, and timed reload reminders. The reminder suite extracts its block

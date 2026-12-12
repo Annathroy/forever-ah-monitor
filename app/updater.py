@@ -6,7 +6,9 @@ and installation handoff only after receiving a verified UpdateInfo.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+import ctypes
+from ctypes import wintypes
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import hashlib
@@ -64,12 +66,39 @@ class UpdateInfo:
     installer: Path
     expected_sha256: str
     release_url: str
+    approved_version: str | None = None
 
 
 def version_tuple(value):
     if not isinstance(value, str) or not _VERSION.fullmatch(value):
         raise UpdateError("The release version is not a supported stable version.")
     return tuple(int(part) for part in value.removeprefix("v").split("."))
+
+
+def ask_update(current_version, version):
+    """Return True only for Yes, False for a version skip, None to defer."""
+    message = (
+        "Download and install Forever AH Monitor and its WoW addon?\n\n"
+        f"Installed: {current_version}     Available: {version}\n\n"
+        "Yes: Update both and restart the monitor. Type /reload in WoW afterwards.\n"
+        "No: Skip this version. You can still run update.cmd later.\n"
+        "Cancel: Ask again at the next scheduled check."
+    )
+    MB_YESNOCANCEL, MB_ICONINFORMATION, MB_DEFBUTTON2 = 0x03, 0x40, 0x100
+    IDYES, IDNO = 6, 7
+    try:
+        dialog = ctypes.WinDLL("user32").MessageBoxW
+        dialog.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.UINT]
+        dialog.restype = ctypes.c_int
+        response = dialog(None, message, "Forever AH Monitor update",
+                          MB_YESNOCANCEL | MB_ICONINFORMATION | MB_DEFBUTTON2)
+    except (AttributeError, OSError, ctypes.ArgumentError):
+        return None
+    if response == IDYES:
+        return True
+    if response == IDNO:
+        return False
+    return None
 
 
 def _asset_digest(asset):
@@ -286,7 +315,7 @@ def prepare_update(app_dir, release, client):
 class UpdateManager:
     """Background update checks with persisted opt-out and bounded backoff.
 
-    poll() never waits for a network operation. Once ready, it returns one
+    poll() never waits for a network operation or a decision. It returns one
     UpdateInfo for the caller to hand off after stopping the monitor safely.
     check_now(prepare=False) supports an explicit check without a download.
     """
@@ -303,6 +332,7 @@ class UpdateManager:
         self._closed = False
         self._pending = None
         self.last_error = None
+        self.deferred = False
         self.state = {"schema": 1, "enabled": True, "next_check_at": 0}
         try:
             path = update_path(self.app_dir, "state.json")
@@ -316,9 +346,12 @@ class UpdateManager:
                 if type(next_check) not in (int, float) or not 0 <= next_check <= time.time() + MAX_RETRY_DELAY:
                     next_check = 0
                 self.state.update(enabled=saved["enabled"], next_check_at=next_check)
+                if "skipped_version" in saved:
+                    version_tuple(saved["skipped_version"])
+                    self.state["skipped_version"] = saved["skipped_version"]
         except (OSError, ValueError, UnicodeError, UpdateError):
             self.state["enabled"] = False
-            self.last_error = "Update settings could not be read; automatic updates are disabled until re-enabled."
+            self.last_error = "Update settings could not be read; automatic checks are disabled until re-enabled."
             self.logger.warning("UPDATE | %s", self.last_error)
 
     @property
@@ -341,12 +374,41 @@ class UpdateManager:
                 self._pending = None
             self._save_state()
 
+    def _approve(self, version, force):
+        with self._lock:
+            if self._closed or (not force and not self.state["enabled"]):
+                return False
+            if not force and self.state.get("skipped_version") == version:
+                return False
+        self.logger.info("UPDATE | Version %s available. Waiting for permission to download and install.", version)
+        decision = ask_update(self.current_version, version)
+        with self._lock:
+            if self._closed or (not force and not self.state["enabled"]):
+                return False
+            if decision is True:
+                return True
+            self.deferred = True
+            self.state["next_check_at"] = time.time() + CHECK_INTERVAL
+            if decision is False:
+                self.state["skipped_version"] = version
+            elif self.state.get("skipped_version") == version:
+                del self.state["skipped_version"]
+            self._save_state()
+            if decision is False:
+                self.logger.info("UPDATE | Version %s skipped. Run update.cmd to reconsider.", version)
+            else:
+                self.logger.info("UPDATE | Version %s postponed. No update was installed.", version)
+            return False
+
     def check_now(self, prepare=True, force=True):
-        """Explicit checks bypass the schedule/opt-out, but never execute code."""
+        """Manual requests bypass scheduling and skips, never permission."""
         with self._operation:
             now = time.time()
             with self._lock:
+                if self._closed or (not force and not self.state["enabled"]):
+                    return None
                 self.last_error = None
+                self.deferred = False
                 self.state["last_check_at"] = now
                 self.state["next_check_at"] = now + CHECK_INTERVAL
                 try:
@@ -359,12 +421,18 @@ class UpdateManager:
                     return None
             try:
                 release = self.client.latest(self.current_version)
-                if release is not None and not force and self._recent_failure(release.version):
+                if release is None or not prepare:
+                    return release
+                if not force and self._recent_failure(release.version):
                     return None
-                result = prepare_update(self.app_dir, release, self.client) if release is not None and prepare else release
-                if isinstance(result, UpdateInfo):
-                    self.logger.info("UPDATE | Version %s downloaded and verified; ready to install.", result.version)
-                return result
+                if not self._approve(release.version, force):
+                    return None
+                result = prepare_update(self.app_dir, release, self.client)
+                with self._lock:
+                    if self._closed or (not force and not self.state["enabled"]):
+                        return None
+                self.logger.info("UPDATE | Version %s downloaded and verified; ready to install.", result.version)
+                return replace(result, approved_version=release.version)
             except (UpdateError, OSError, ValueError) as error:
                 safe_message = str(error) if isinstance(error, UpdateError) else "Could not stage the update; monitoring will continue."
                 with self._lock:

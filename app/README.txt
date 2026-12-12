@@ -149,22 +149,30 @@ Forever auction and commodities routes (community report, November 6, 2026):
 Observed snapshot cadence (independent tracker):
    https://ahprices.com/about
 
-SOFTWARE UPDATES (0.4.0+)
+SOFTWARE UPDATES
 
-Installed copies check stable GitHub releases every six hours when due,
-including at startup. Auction checks continue every minute. A newer release
-is verified and installed after the current auction check; the console then
-reopens. App settings, API credentials, history, and saved WoW paths remain.
+Installed copies check GitHub for stable releases at startup when due and
+every six hours while running. From 0.4.2 onward, Windows asks before
+downloading each update. Auction checks continue every minute while you decide.
+
+  Yes      Download and verify the installer, then update the app and addon
+           after the current auction check finishes. The console reopens.
+  No       Skip this version in background checks. Use update.cmd to reconsider.
+  Cancel   Ask again at the next check. Closing the prompt does the same.
+
+App settings, API credentials, history, and saved WoW paths remain.
 Use /reload after the Windows update notice. A future addon adding files may
 need a full WoW restart. The source checkout never overwrites itself.
 
 Stop the monitor before changing settings or running a manual installation:
-  update.cmd                       Check/install a newer release now
+  update.cmd                       Check now and ask before installing
   start.cmd --check-update         Check only (no installer download)
-  start.cmd --auto-update off      Disable automatic software updates
-  start.cmd --auto-update on       Enable automatic software updates
+  start.cmd --auto-update off      Disable background software checks
+  start.cmd --auto-update on       Enable background software checks
   start.cmd --auto-update status   Show the saved setting
   start.cmd --version              Show the application version
 
-Existing 0.3.0 users install the latest release to get this updater. No GitHub
-account or additional API key is needed. See SETUP-README.txt for recovery.
+Versions 0.4.0 and 0.4.1 download setup and pause the monitor before setup
+asks to replace files. Version 0.3.0 needs a manual installation to get the
+updater. No GitHub account or extra API key is needed. See SETUP-README.txt
+for recovery.
