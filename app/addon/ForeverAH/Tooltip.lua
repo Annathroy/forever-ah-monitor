@@ -337,7 +337,7 @@ local function nestedItem(data)
         if line.type == nestedType then
             if not canRead(line.tooltipType) or not canRead(line.tooltipID) then return nil end
             if line.tooltipType == Enum.TooltipDataType.Item and positiveInteger(line.tooltipID) then
-                if found and found ~= line.tooltipID then return nil, "Item data unavailable" end
+                if found and found ~= line.tooltipID then return nil end
                 found = line.tooltipID
             end
         end
@@ -345,10 +345,10 @@ local function nestedItem(data)
     return found
 end
 
-local function spellTooltipItem(tooltip, data)
+local knownSpellOutputs = {}
+
+local function spellTooltipItem(tooltip, data, getter, args)
     if not readableType(data, "table") then return nil end
-    local getter, args, allowed = tooltipContext(tooltip)
-    if not allowed then return nil end
     local spellID
     if getter == "GetAction" then
         local kind, id = actionIdentity(args)
@@ -376,16 +376,16 @@ local function spellTooltipItem(tooltip, data)
         if readableType(output, "table") then
             if not canRead(output.hyperlink) or not canRead(output.itemID) then return nil end
             local id = itemIDFromLink(output.hyperlink)
-            if id then return id, output.hyperlink end
-            if positiveInteger(output.itemID) then return output.itemID, output.itemID end
+            if id then return id end
+            if positiveInteger(output.itemID) then return output.itemID end
         end
-        local id = nestedItem(data)
-        if id then return id, id end
-        return nil, nil, "Output item unavailable"
+        local schematic = callOne(C_TradeSkillUI.GetRecipeSchematic, spellID, false)
+        if readableType(schematic, "table") and positiveInteger(schematic.recipeID)
+            and schematic.recipeID == spellID and positiveInteger(schematic.outputItemID) then
+            return schematic.outputItemID
+        end
     end
-    local id, problem = nestedItem(data)
-    if id then return id, id end
-    return nil, nil, problem -- Ordinary combat spells have no auction price row.
+    return knownSpellOutputs[spellID]
 end
 
 local function contextMismatch()
@@ -540,10 +540,11 @@ end
 
 local function onSpellTooltip(tooltip, data)
     if not usableTooltip(tooltip) then return end
-    local getter = tooltipContext(tooltip)
+    local getter, args, allowed = tooltipContext(tooltip)
+    if not allowed then return end
     if isLoot(getter) then return onItemTooltip(tooltip, data) end
-    local itemID, item, unavailable = spellTooltipItem(tooltip, data)
-    appendAuctionPrice(tooltip, itemID, item, unavailable, false)
+    local itemID = spellTooltipItem(tooltip, data, getter, args)
+    if positiveInteger(itemID) then appendAuctionPrice(tooltip, itemID) end
 end
 
 local function say(message)
@@ -1740,3 +1741,7 @@ ns.recipeIndex = {
     [286153]={1319313,286152}, [289560]={1328948},
 }
 -- END generated recipe index
+
+for _, recipe in pairs(ns.recipeIndex) do
+    if recipe[2] then knownSpellOutputs[recipe[1]] = recipe[2] end
+end

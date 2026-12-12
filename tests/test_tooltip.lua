@@ -574,7 +574,10 @@ test("recipe spells on action bars price only the resulting item",function()
     GameTooltip:clear()
     C_TradeSkillUI.GetRecipeOutputItemData=nil
     c:spell(GameTooltip)
-    equal(GameTooltip.lines[1].right,"Output item unavailable")
+    equal(#GameTooltip.lines,0)
+    C_TradeSkillUI.GetRecipeSchematic=function(id) return {recipeID=id,outputItemID=1002} end
+    c:spell(GameTooltip,{id=1001,lines={nestedItem(1003)}})
+    equal(GameTooltip.lines[1].right,"98765c")
 end)
 
 test("macro, linked and spellbook spells identify the same recipe",function()
@@ -599,15 +602,44 @@ test("macro, linked and spellbook spells identify the same recipe",function()
     end
 end)
 
-test("a single displayed item can identify a spell output without profession data",function()
-    local c=boot()
+test("item mentions and reagents never add prices or warnings to ordinary spells",function()
+    local c=boot({noData=true})
     GetActionInfo=function() return "spell",1001 end
-    GameTooltip.processingInfo={getterName="GetAction",getterArgs={3}}
-    c:spell(GameTooltip,{id=1001,lines={nestedItem(1002),nestedItem(1002)}})
-    equal(GameTooltip.lines[1].right,"98765c")
-    GameTooltip:clear()
-    c:spell(GameTooltip,{id=1001,lines={nestedItem(1002),nestedItem(1003)}})
-    equal(GameTooltip.lines[1].right,"Item data unavailable")
+    C_SpellBook.GetSpellBookItemInfo=function() return {spellID=1001} end
+    for _,info in ipairs({
+        {getterName="GetAction",getterArgs={3}},
+        {getterName="GetSpellBookItem",getterArgs={5,0}},
+        {getterName="GetSpellByID",getterArgs={1001}},
+        {getterName="GetHyperlink",getterArgs={"spell:1001"}},
+        {},
+    }) do
+        GameTooltip.processingInfo=info
+        for _,lines in ipairs({{}, {nestedItem(1002)}, {nestedItem(1002),nestedItem(1003)}}) do
+            GameTooltip:AddLine("Original spell text")
+            c:spell(GameTooltip,{id=1001,lines=lines})
+            equal(#GameTooltip.lines,1,info.getterName)
+            equal(GameTooltip.lines[1].left,"Original spell text")
+            GameTooltip:clear()
+        end
+    end
+end)
+
+test("no-output spells with recipe metadata stay silent even with a priced reagent",function()
+    local c=boot()
+    C_TradeSkillUI.GetRecipeInfo=function(id) return {recipeID=id} end
+    C_TradeSkillUI.GetRecipeOutputItemData=function() return {itemID=0,hyperlink="spell:1001"} end
+    C_TradeSkillUI.GetRecipeSchematic=function() return {recipeID=1002,outputItemID=1003} end
+    c:spell(GameTooltip,{id=1001,lines={nestedItem(1002)}})
+    equal(#GameTooltip.lines,0)
+    equal(#c.vendorRequests,0)
+end)
+
+test("known craft spells still use the indexed result when profession APIs have no details",function()
+    local c=boot()
+    c.ns.data.prices[6290]=35
+    c:spell(GameTooltip,{id=7751,lines={nestedItem(1002)}})
+    equal(#GameTooltip.lines,1)
+    equal(GameTooltip.lines[1].right,"35c")
 end)
 
 test("ordinary spells, mismatched recipes and untyped item fields do not invent prices",function()

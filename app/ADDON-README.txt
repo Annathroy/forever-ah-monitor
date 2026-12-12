@@ -18,11 +18,11 @@ are retained. The value is the lowest buyout reported in that snapshot.
 "No auction data" means no usable buyout is loaded for that item;
 it does not mean the item is worth zero or can never be sold.
 
-Hover an action-bar item or a spell that creates an item to see its unit
-buyout. WoW must identify the item through the action, recipe or tooltip.
-Ordinary combat spells have no price row. "Output item unavailable" means
-the recipe's result could not be identified. "Item data unavailable" can
-appear when several items or reagent qualities are possible.
+Hover an action-bar item or a crafting spell to see the item's unit buyout.
+Spell tooltips show an auction row only when WoW's recipe data or the
+bundled recipe index identifies a product. Ordinary spells show no price
+or warning, even when they mention a reagent. In the professions window,
+"Output item unavailable" means the recipe's result could not be identified.
 
 Equipment can have different bonuses or suffixes under one base item ID.
 "from" before a price identifies a minimum pooled across item variants,

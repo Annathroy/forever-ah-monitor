@@ -23,7 +23,7 @@ The generated `Data.lua` contains numeric data and fixed metadata, never credent
 
 ## Addon
 
-`Data.lua` loads before `Tooltip.lua`. The `TooltipDataProcessor` item and spell callbacks append one Auction API row per tooltip, preserve Auctionator's rows, and skip inaccessible or forbidden contexts. Action slots resolve through `GetActionInfo`. A spell can supply an item through a matching recipe's output or an unambiguous nested item block. Slot, macro, and spell IDs are never used as item IDs. Ordinary spells with no item get no price row.
+`Data.lua` loads before `Tooltip.lua`. The `TooltipDataProcessor` item and spell callbacks preserve Auctionator's rows and skip inaccessible or forbidden contexts. Action slots resolve through `GetActionInfo`. Spell prices require an output from a matching recipe, its schematic, or the bundled spell-to-item index. Nested items alone can be reagents and do not qualify. Slot, macro, and spell IDs are never used as item IDs. An unidentified output adds no rows to a spell tooltip.
 
 Loot rolls and loot slots resolve the original link with `GetLootRollItemLink` and `GetLootSlotLink`. An embedded item link can point at a recipe's output. The recipe index at the end of `Tooltip.lua` maps teaching items to craft spells and, when available, output items. It is generated offline by `scripts/recipe_index.py` from the pinned Forever data in LibProfessionDB. No second addon or extra download is needed at runtime.
 

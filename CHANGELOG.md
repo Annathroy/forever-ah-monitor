@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.4 — 2026-12-12
+
+- Remove auction prices and missing-data warnings from spells without an identified item output. Reagents mentioned by a spell no longer count as its product.
+- Use the recipe index to identify crafted items when the profession API has no output data. Keep **No auction data** for a confirmed item without a buyout.
+
 ## 0.4.3 — 2026-12-12
 
 - Fix recipe loot rolls showing the crafted result's buyout in place of the recipe itself.
